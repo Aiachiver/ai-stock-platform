@@ -44,11 +44,15 @@ app = FastAPI(
         "Market data may be delayed. Model outputs are experimental and are not investment advice."
     ),
 )
-allowed_origins = [
-    origin.strip()
-    for origin in os.getenv("ALLOWED_ORIGINS", "http://localhost:3000").split(",")
+# Keep local development origins available even when production origins are
+# configured on Render. ALLOWED_ORIGINS may contain one or more Vercel domains.
+configured_origins = [
+    origin.strip().rstrip("/")
+    for origin in os.getenv("ALLOWED_ORIGINS", "").split(",")
     if origin.strip()
 ]
+local_origins = ["http://localhost:3000", "http://127.0.0.1:3000"]
+allowed_origins = list(dict.fromkeys(local_origins + configured_origins))
 app.add_middleware(
     CORSMiddleware,
     allow_origins=allowed_origins,
