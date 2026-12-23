@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from "react";
-import API, { API_BASE_URL } from "../services/api";
+import API from "../services/api";
 
 import StockChart from "../components/StockChart";
 import TradePanel from "../components/TradePanel";
@@ -221,42 +221,40 @@ function Dashboard() {
     return () => { quickSignalRequestSequence.current += 1; };
   }, [activeView, symbol]);
 
-  // WebSocket live price.
+  // Refresh the displayed quote through REST instead of opening a persistent
+  // stock WebSocket, which can be rejected by hosting-provider connection limits.
   useEffect(() => {
-    let ws;
+    let active = true;
+    let inFlight = false;
+    const controller = new AbortController();
+    setLivePrice(null);
 
-    try {
-      const wsBaseUrl = API_BASE_URL
-        .replace(/^https:\/\//, "wss://")
-        .replace(/^http:\/\//, "ws://");
-
-      ws = new WebSocket(`${wsBaseUrl}/ws/${symbol}`);
-
-      setLivePrice(null);
-      ws.onmessage = (event) => {
-        try {
-          const data = JSON.parse(event.data);
-          const price = Number(data?.price);
-          if (Number.isFinite(price) && price > 0) setLivePrice(price);
-        } catch {
-          // Ignore malformed provider messages without breaking the dashboard.
+    const refreshQuote = async () => {
+      if (!active || inFlight) return;
+      inFlight = true;
+      try {
+        const response = await API.get(`/quote/${symbol}`, {
+          timeout: 15000,
+          signal: controller.signal
+        });
+        const price = Number(response.data?.price);
+        if (active && Number.isFinite(price) && price > 0) {
+          setLivePrice(price);
+          setQuote(current => ({ ...(current || {}), ...response.data }));
         }
-      };
-
-      ws.onerror = () => {
-        // WebSocket failures are non-fatal; the REST quote remains available.
-      };
-
-      ws.onclose = () => {};
-
-    } catch (error) {
-      console.log("WEBSOCKET CONNECTION ERROR:", error);
-    }
-
-    return () => {
-      if (ws && ws.readyState < WebSocket.CLOSING) {
-        ws.close(1000, "Symbol changed or dashboard unmounted");
+      } catch (error) {
+        // Keep the last successful quote visible during temporary provider errors.
+      } finally {
+        inFlight = false;
       }
+    };
+
+    refreshQuote();
+    const timer = setInterval(refreshQuote, 60000);
+    return () => {
+      active = false;
+      controller.abort();
+      clearInterval(timer);
     };
   }, [symbol]);
 
