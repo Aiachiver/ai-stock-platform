@@ -35,24 +35,38 @@ function IntradayTradingPanel({ symbol }) {
 
   useEffect(() => {
     let active = true;
+    let inFlight = false;
+    const controller = new AbortController();
     const load = async (quiet = false) => {
-      if (!quiet && active) setLoading(true);
+      // Prevent overlapping polling requests when the provider is slow.
+      if (!active || inFlight) return;
+      inFlight = true;
+      if (!quiet) setLoading(true);
       try {
-        const response = await API.get(`/intraday/${activeSymbol}`, { timeout: 15000 });
+        const response = await API.get(`/intraday/${activeSymbol}`, {
+          timeout: 20000,
+          signal: controller.signal
+        });
         if (!active) return;
         setData(response.data);
         setError("");
         setLastRefresh(new Date());
-      } catch {
-        if (!active) return;
+      } catch (requestError) {
+        if (!active || requestError.code === "ERR_CANCELED") return;
         setError("Intraday data is unavailable right now. The provider may be closed, delayed or rate-limited.");
       } finally {
+        inFlight = false;
         if (active && !quiet) setLoading(false);
       }
     };
     load(false);
-    const timer = setInterval(() => load(true), 20000);
-    return () => { active = false; clearInterval(timer); };
+    // Intraday data is provider-limited; refresh less aggressively and never overlap.
+    const timer = setInterval(() => load(true), 60000);
+    return () => {
+      active = false;
+      controller.abort();
+      clearInterval(timer);
+    };
   }, [activeSymbol]);
 
   const candles = useMemo(() => aggregateCandles(data?.candles || [], timeframe), [data, timeframe]);
