@@ -54,9 +54,17 @@ configured_origins = [
 ]
 local_origins = ["http://localhost:3000", "http://127.0.0.1:3000"]
 allowed_origins = list(dict.fromkeys(local_origins + configured_origins))
+# Permit this project's Vercel previews without opening CORS to arbitrary
+# *.vercel.app sites. Keep the production origin explicitly listed in
+# ALLOWED_ORIGINS and allow only the known project/team preview hostname.
+preview_origin_regex = os.getenv(
+    "VERCEL_PREVIEW_ORIGIN_REGEX",
+    r"^https://ai-stock-platform-[a-z0-9-]+-suraj13\.vercel\.app$",
+)
 app.add_middleware(
     CORSMiddleware,
     allow_origins=allowed_origins,
+    allow_origin_regex=preview_origin_regex,
     allow_credentials=False,
     allow_methods=["GET", "POST", "OPTIONS"],
     allow_headers=["Authorization", "Content-Type", "Accept"],
