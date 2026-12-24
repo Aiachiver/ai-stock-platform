@@ -1,4 +1,5 @@
 import { render, screen } from "@testing-library/react";
+import { createElement } from "react";
 import { beforeEach, describe, expect, it } from "vitest";
 import App from "./App";
 
@@ -8,7 +9,7 @@ describe("TradeSight AI application", () => {
   });
 
   it("shows the sign-in screen when no session exists", () => {
-    render(<App />);
+    render(createElement(App));
 
     expect(
       screen.getByRole("heading", { name: "TradeSight AI" })
