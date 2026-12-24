@@ -1,9 +1,9 @@
 import axios from "axios";
 
-// Create React App exposes production variables through REACT_APP_*.
+// Vite exposes REACT_APP_* for backward compatibility and VITE_* for new deployments.
 const configuredApiUrl =
-  process.env.REACT_APP_API_URL ||
-  process.env.VITE_API_URL ||
+  import.meta.env.REACT_APP_API_URL ||
+  import.meta.env.VITE_API_URL ||
   "http://127.0.0.1:8000";
 
 export const API_BASE_URL = configuredApiUrl.replace(/\/$/, "");
