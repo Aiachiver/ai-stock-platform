@@ -196,7 +196,7 @@ export default function CryptoTradingPage() {
       }
     }
     return custom?[...standard,custom]:standard;
-  },[data,livePrice,clockNow,customExpiryTime,customTargetPrice]);
+  },[asset.symbol,data,livePrice,clockNow,customExpiryTime,customTargetPrice]);
 
 
   return (
