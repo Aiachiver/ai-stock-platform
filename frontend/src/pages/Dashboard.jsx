@@ -648,12 +648,12 @@ function Dashboard() {
 
           <div style={cardStyle}>
             <h3>📈 Current Value</h3>
-            <h2>{valuationComplete ? `${Number(details.current || 0).toFixed(2)}` : "Unavailable"}</h2>
+            <h2>{valuationComplete ? `$${Number(details.current || 0).toFixed(2)}` : "Unavailable"}</h2>
           </div>
 
           <div style={cardStyle}>
             <h3>🏦 Account Value</h3>
-            <h2>{accountValue == null ? "Incomplete" : `${accountValue.toFixed(2)}`}</h2>
+            <h2>{accountValue == null ? "Incomplete" : `$${accountValue.toFixed(2)}`}</h2>
           </div>
 
           <div style={cardStyle}>
@@ -673,14 +673,14 @@ function Dashboard() {
           <div style={cardStyle}>
             <h3>Unrealized P/L</h3>
             <h2 style={{ color: details.unrealized_profit == null ? "#aaa18f" : getProfitColor(details.unrealized_profit) }}>
-              {details.unrealized_profit == null ? "Unavailable" : `${Number(details.unrealized_profit).toFixed(2)}`}
+              {details.unrealized_profit == null ? "Unavailable" : `$${Number(details.unrealized_profit).toFixed(2)}`}
             </h2>
           </div>
 
           <div style={cardStyle}>
             <h3>Total P/L</h3>
             <h2 style={{ color: details.profit == null ? "#aaa18f" : getProfitColor(details.profit) }}>
-              {details.profit == null ? "Unavailable" : `${Number(details.profit).toFixed(2)}`}
+              {details.profit == null ? "Unavailable" : `$${Number(details.profit).toFixed(2)}`}
             </h2>
           </div>
         </div>
@@ -788,8 +788,8 @@ function Dashboard() {
 
                   <p>Quantity: <b>{position.quantity}</b></p>
                   <p>Average Price: <b>${position.average_price}</b></p>
-                  <p>Current Price: <b>{position.current_price == null ? "Unavailable" : `${Number(position.current_price).toFixed(2)}`}</b></p>
-                  <p>Current Value: <b>{position.current_value == null ? "Unavailable" : `${Number(position.current_value).toFixed(2)}`}</b></p>
+                  <p>Current Price: <b>{position.current_price == null ? "Unavailable" : `$${Number(position.current_price).toFixed(2)}`}</b></p>
+                  <p>Current Value: <b>{position.current_value == null ? "Unavailable" : `$${Number(position.current_value).toFixed(2)}`}</b></p>
 
                   <p
                     style={{
@@ -797,7 +797,7 @@ function Dashboard() {
                       fontWeight: "bold"
                     }}
                   >
-                    P/L: {position.profit == null ? "Unavailable" : `${Number(position.profit).toFixed(2)}`}
+                    P/L: {position.profit == null ? "Unavailable" : `$${Number(position.profit).toFixed(2)}`}
                   </p>
 
                   <p
