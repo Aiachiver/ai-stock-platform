@@ -182,6 +182,24 @@ function Dashboard() {
     setPremiumLoading(false);
   };
 
+  const loadQuickSignal = async (selectedSymbol = symbol) => {
+    const requestId = ++quickSignalRequestSequence.current;
+    setQuickSignalLoading(true);
+    setDashboardForecast(null);
+    try {
+      const response = await API.get(`/predict/${selectedSymbol}`, { timeout: 45000 });
+      if (requestId === quickSignalRequestSequence.current) {
+        setDashboardForecast(response.data || {});
+      }
+    } catch {
+      if (requestId === quickSignalRequestSequence.current) {
+        setDashboardForecast({ error: "Quick forecast temporarily unavailable." });
+      }
+    } finally {
+      if (requestId === quickSignalRequestSequence.current) setQuickSignalLoading(false);
+    }
+  };
+
   // Reload core and research data when the selected symbol changes.
   // eslint-disable-next-line react-hooks/exhaustive-deps
   useEffect(() => {
@@ -199,26 +217,9 @@ function Dashboard() {
   // holdout evaluation and advanced intelligence run only in the Models view.
   useEffect(() => {
     if (activeView !== "dashboard") return;
-    const requestId = ++quickSignalRequestSequence.current;
-    setQuickSignalLoading(true);
-    setDashboardForecast(null);
-
-    API.get(`/predict/${symbol}`, { timeout: 45000 })
-      .then((response) => {
-        if (requestId === quickSignalRequestSequence.current) {
-          setDashboardForecast(response.data || {});
-        }
-      })
-      .catch(() => {
-        if (requestId === quickSignalRequestSequence.current) {
-          setDashboardForecast({ error: "Quick forecast temporarily unavailable." });
-        }
-      })
-      .finally(() => {
-        if (requestId === quickSignalRequestSequence.current) setQuickSignalLoading(false);
-      });
-
+    loadQuickSignal(symbol);
     return () => { quickSignalRequestSequence.current += 1; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [activeView, symbol]);
 
   // Refresh the displayed quote through REST instead of opening a persistent
@@ -281,6 +282,7 @@ function Dashboard() {
   // Refresh dashboard
   const refreshDashboard = () => {
     loadDashboard();
+    if (activeView === "dashboard") loadQuickSignal(symbol);
     if (activeView === "history") loadHistory();
     if (activeView === "models") loadModelDetails(symbol);
   };
@@ -559,7 +561,7 @@ function Dashboard() {
           : "WAITING FOR SIGNAL";
         const decisionColor = displayDecision.startsWith("BUY") ? "#4ade80"
           : displayDecision.startsWith("SELL") ? "#f87171" : "#fbbf24";
-        const hasFastForecast = dashboardForecast && !dashboardForecast.error && dashboardForecast.signal !== "NO DATA";
+        const hasFastForecast = Boolean(dashboardForecast && !dashboardForecast.error && ["BUY", "SELL", "HOLD"].includes(fastSignal));
         const move = dashboardForecast?.predicted_return_pct;
         const threshold = dashboardForecast?.signal_threshold_pct;
         const explain = hasFastForecast
