@@ -288,10 +288,13 @@ function Dashboard() {
 
   // Portfolio percentage helpers
   const invested = Number(details?.invested || 0);
-  const unrealizedProfitPercent = invested > 0
+  const valuationComplete = details?.valuation_complete !== false;
+  const unrealizedProfitPercent = valuationComplete && invested > 0
     ? (Number(details?.unrealized_profit || 0) / invested) * 100
-    : 0;
-  const accountValue = Number(details?.balance || 0) + Number(details?.current || 0);
+    : null;
+  const accountValue = valuationComplete
+    ? Number(details?.balance || 0) + Number(details?.current || 0)
+    : null;
 
 
   // Common card style
@@ -645,18 +648,18 @@ function Dashboard() {
 
           <div style={cardStyle}>
             <h3>📈 Current Value</h3>
-            <h2>${details.current}</h2>
+            <h2>{valuationComplete ? `${Number(details.current || 0).toFixed(2)}` : "Unavailable"}</h2>
           </div>
 
           <div style={cardStyle}>
             <h3>🏦 Account Value</h3>
-            <h2>${accountValue.toFixed(2)}</h2>
+            <h2>{accountValue == null ? "Incomplete" : `${accountValue.toFixed(2)}`}</h2>
           </div>
 
           <div style={cardStyle}>
             <h3>Unrealized P/L %</h3>
-            <h2 style={{ color: getProfitColor(unrealizedProfitPercent) }}>
-              {unrealizedProfitPercent.toFixed(2)}%
+            <h2 style={{ color: unrealizedProfitPercent == null ? "#aaa18f" : getProfitColor(unrealizedProfitPercent) }}>
+              {unrealizedProfitPercent == null ? "—" : `${unrealizedProfitPercent.toFixed(2)}%`}
             </h2>
           </div>
 
@@ -669,18 +672,23 @@ function Dashboard() {
 
           <div style={cardStyle}>
             <h3>Unrealized P/L</h3>
-            <h2 style={{ color: getProfitColor(details.unrealized_profit) }}>
-              ${details.unrealized_profit}
+            <h2 style={{ color: details.unrealized_profit == null ? "#aaa18f" : getProfitColor(details.unrealized_profit) }}>
+              {details.unrealized_profit == null ? "Unavailable" : `${Number(details.unrealized_profit).toFixed(2)}`}
             </h2>
           </div>
 
           <div style={cardStyle}>
             <h3>Total P/L</h3>
-            <h2 style={{ color: getProfitColor(details.profit) }}>
-              ${details.profit}
+            <h2 style={{ color: details.profit == null ? "#aaa18f" : getProfitColor(details.profit) }}>
+              {details.profit == null ? "Unavailable" : `${Number(details.profit).toFixed(2)}`}
             </h2>
           </div>
         </div>
+      )}
+      {!valuationComplete && details && (
+        <p role="status" style={{ background: "#332b1d", border: "1px solid #806b3f", color: "#f2dfb7", borderRadius: 10, padding: "12px 15px", margin: "-8px 0 20px", fontSize: 13, lineHeight: 1.5 }}>
+          Market quotes are unavailable for: {(details.unpriced_symbols || []).join(", ") || "one or more holdings"}. Your holdings and invested cost remain visible, but current value and unrealized P/L are temporarily withheld to avoid showing incomplete totals.
+        </p>
       )}
 
 
@@ -780,25 +788,25 @@ function Dashboard() {
 
                   <p>Quantity: <b>{position.quantity}</b></p>
                   <p>Average Price: <b>${position.average_price}</b></p>
-                  <p>Current Price: <b>${position.current_price}</b></p>
-                  <p>Current Value: <b>${position.current_value}</b></p>
+                  <p>Current Price: <b>{position.current_price == null ? "Unavailable" : `${Number(position.current_price).toFixed(2)}`}</b></p>
+                  <p>Current Value: <b>{position.current_value == null ? "Unavailable" : `${Number(position.current_value).toFixed(2)}`}</b></p>
 
                   <p
                     style={{
-                      color: getProfitColor(position.profit),
+                      color: position.profit == null ? "#aaa18f" : getProfitColor(position.profit),
                       fontWeight: "bold"
                     }}
                   >
-                    P/L: ${position.profit}
+                    P/L: {position.profit == null ? "Unavailable" : `${Number(position.profit).toFixed(2)}`}
                   </p>
 
                   <p
                     style={{
-                      color: getProfitColor(profitPercent),
+                      color: position.profit_percent == null ? "#aaa18f" : getProfitColor(profitPercent),
                       fontWeight: "bold"
                     }}
                   >
-                    P/L Percentage: {profitPercent.toFixed(2)}%
+                    P/L Percentage: {position.profit_percent == null ? "Unavailable" : `${profitPercent.toFixed(2)}%`}
                   </p>
                 </div>
               );
