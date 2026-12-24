@@ -13,7 +13,7 @@ from ml_model import evaluate_prediction
 from advanced_engine import analyze_stock_v3
 from services.premium_service import get_market_intelligence, get_strategy_backtest, get_portfolio_risk
 from services.trade_service import get_price
-from services.portfolio_service import calculate_user_positions, get_portfolio_snapshot, build_portfolio_summary
+from services.portfolio_service import get_portfolio_snapshot, build_portfolio_summary
 from services.intraday_service import get_intraday_analysis
 from websocket import price_stream
 from auth import create_token, verify_token
@@ -228,7 +228,7 @@ def portfolio_details(db: Session = Depends(get_db), username: str = Depends(ver
     if not user:
         return {"error": "User not found"}
     trades = db.query(models.Trade).filter(models.Trade.user_id == user.id).order_by(models.Trade.id).all()
-    snapshot = get_portfolio_snapshot(trades)
+    snapshot = get_portfolio_snapshot(trades, get_price)
     holdings = snapshot["holdings"]
     invested = snapshot["invested"]
     return {"balance": round(user.balance, 2), "holdings": holdings, "invested": round(invested, 2), "current": round(snapshot["current_value"], 2) if snapshot["current_value"] is not None else None, "average_price": round(invested / holdings, 2) if holdings > 0 else 0, "realized_profit": round(snapshot["realized_profit"], 2), "unrealized_profit": round(snapshot["unrealized_profit"], 2) if snapshot["unrealized_profit"] is not None else None, "profit": round(snapshot["total_profit"], 2) if snapshot["total_profit"] is not None else None, "valuation_complete": snapshot["valuation_complete"], "unpriced_symbols": snapshot["unpriced_symbols"]}
