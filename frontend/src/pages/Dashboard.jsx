@@ -548,31 +548,19 @@ function Dashboard() {
 
       {/* QUICK AI DECISION: lightweight forecast; full validation is available in Models */}
       {(() => {
-        const validated = null;
         const fastSignal = String(dashboardForecast?.signal || "").toUpperCase();
-        const finalDecision = validated?.decision;
-        const displayDecision = finalDecision
-          ? (finalDecision.includes("BUY") ? "BUY" : finalDecision.includes("BEARISH") ? "SELL BIAS · AVOID" : "NO TRADE")
-          : fastSignal === "BUY" ? "BUY · EARLY SIGNAL"
-          : fastSignal === "SELL" ? "SELL · EARLY SIGNAL"
+        const displayDecision = fastSignal === "BUY" ? "BUY · MODEL SIGNAL"
+          : fastSignal === "SELL" ? "SELL · MODEL SIGNAL"
           : fastSignal === "HOLD" ? "NO TRADE · WAIT"
           : "WAITING FOR SIGNAL";
         const decisionColor = displayDecision.startsWith("BUY") ? "#4ade80"
           : displayDecision.startsWith("SELL") ? "#f87171" : "#fbbf24";
         const hasFastForecast = dashboardForecast && !dashboardForecast.error && dashboardForecast.signal !== "NO DATA";
-        const hasAdvancedDecision = Boolean(finalDecision);
-        const confidence = validated?.confidence_pct;
-        const threshold = validated?.threshold_pct ?? 60;
         const move = dashboardForecast?.predicted_return_pct;
-        const explain = hasAdvancedDecision
-          ? finalDecision === "NO TRADE"
-            ? `Confidence is ${confidence ?? "below"}% and the required threshold is ${threshold}%. The model is not confident enough, so waiting is the safer model output.`
-            : finalDecision.includes("BUY")
-              ? `The calibrated UP probability crossed the ${threshold}% threshold. This is a research signal, not a guarantee.`
-              : `The calibrated DOWN probability crossed the ${threshold}% threshold. The model advises avoiding a new long position; this is not an automatic short-sale instruction.`
-          : hasFastForecast
-            ? `The quick model estimates a ${move == null ? "directional" : `${Number(move) > 0 ? "+" : ""}${Number(move).toFixed(3)}%`} move for the next trading session. The calibrated validation check is still running.`
-            : "The forecast is being prepared. No trade signal is issued until model output is available.";
+        const threshold = dashboardForecast?.signal_threshold_pct;
+        const explain = hasFastForecast
+          ? `The ${dashboardForecast.model || "forecast model"} estimates a ${move == null ? "directional" : `${Number(move) > 0 ? "+" : ""}${Number(move).toFixed(3)}%`} move for the next trading session. The signal is issued only when the estimated move exceeds its cross-validated return-error threshold of ${threshold == null ? "—" : `${Number(threshold).toFixed(3)}%`}.`
+          : dashboardForecast?.error || dashboardForecast?.note || "The forecast is being prepared. No trade signal is issued until model output is available.";
         return (
           <section style={{
             background: "linear-gradient(135deg, #202b2b 0%, #14213d 60%, #0b1118 100%)",
@@ -593,12 +581,12 @@ function Dashboard() {
 
             <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(145px, 1fr))", gap: 11, marginTop: 20 }}>
               {[
-                ["Current price", dashboardForecast?.current_price, true],
+                ["Current reference price", dashboardForecast?.current_price, true],
                 ["Estimated next price", dashboardForecast?.predicted_price, true],
                 ["Expected move", move == null ? null : `${Number(move) > 0 ? "+" : ""}${Number(move).toFixed(3)}%`, false],
-                ["Up probability", validated?.up_probability_pct == null ? null : `${validated.up_probability_pct}%`, false],
-                ["Down probability", validated?.down_probability_pct == null ? null : `${validated.down_probability_pct}%`, false],
-                ["Confidence / threshold", confidence == null ? null : `${confidence}% / ${threshold}%`, false]
+                ["CV directional accuracy", dashboardForecast?.validation_directional_accuracy_pct == null ? null : `${Number(dashboardForecast.validation_directional_accuracy_pct).toFixed(2)}%`, false],
+                ["CV balanced accuracy", dashboardForecast?.validation_balanced_directional_accuracy_pct == null ? null : `${Number(dashboardForecast.validation_balanced_directional_accuracy_pct).toFixed(2)}%`, false],
+                ["CV return MAE / signal threshold", dashboardForecast?.validation_mae_return_pct == null || threshold == null ? null : `${Number(dashboardForecast.validation_mae_return_pct).toFixed(3)}% / ${Number(threshold).toFixed(3)}%`, false]
               ].map(([label, value, isPrice]) => (
                 <div key={label} style={{ background: "#0b1224", border: "1px solid #263653", borderRadius: 11, padding: 13 }}>
                   <div style={{ color: "#aaa18f", fontSize: 11 }}>{label}</div>
@@ -616,7 +604,7 @@ function Dashboard() {
 
             <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 10, marginTop: 15 }}>
               <div style={{ color: "#a5b4fc", fontSize: 12 }} aria-live="polite">
-                {quickSignalLoading ? "Preparing stock forecast…" : hasFastForecast ? "Quick forecast ready · Open Models for full historical validation" : "Quick forecast unavailable"}
+                {quickSignalLoading ? "Preparing stock forecast…" : hasFastForecast ? "Forecast and chronological CV metrics ready · No calibrated probability is implied" : "Quick forecast unavailable"}
               </div>
               <button type="button" onClick={() => setActiveView("models")} style={{ background: "#96794a", color: "white", border: 0, borderRadius: 9, padding: "10px 15px", cursor: "pointer", fontWeight: 700 }}>
                 Explore full analysis →
