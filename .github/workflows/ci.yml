@@ -47,7 +47,7 @@ jobs:
         working-directory: frontend
       - name: Apply non-breaking dependency security updates
         if: github.event_name == 'push' && github.ref != 'refs/heads/main'
-        run: npm audit fix
+        run: npm audit fix || true
         working-directory: frontend
       - name: Audit remaining frontend dependencies
         run: |
