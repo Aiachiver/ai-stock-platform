@@ -4,7 +4,7 @@ from unittest.mock import patch
 
 import pandas as pd
 
-from services.quote_service import get_stock_quote
+from services.quote_service import get_stock_price, get_stock_quote
 
 
 class FakeTicker:
@@ -76,6 +76,39 @@ class QuoteServiceTests(unittest.TestCase):
 
         self.assertIn("error", quote)
         self.assertIsNone(quote.get("price"))
+
+    def test_price_only_lookup_uses_fast_info_without_company_metadata(self):
+        ticker = FakeTicker(
+            fast_info={"last_price": 55.25},
+            history_by_interval={},
+        )
+
+        with patch("services.quote_service.yf.Ticker", return_value=ticker):
+            price = get_stock_price("MSFT")
+
+        self.assertEqual(price, 55.25)
+
+    def test_price_only_lookup_falls_back_to_daily_close(self):
+        daily = pd.DataFrame(
+            {
+                "Open": [98.0, 100.0],
+                "High": [100.0, 103.0],
+                "Low": [97.0, 99.0],
+                "Close": [99.0, 102.0],
+            },
+            index=pd.to_datetime(["2026-12-22", "2026-12-23"]),
+        )
+        ticker = FakeTicker(
+            history_by_interval={
+                "5m": RuntimeError("intraday endpoint unavailable"),
+                "1d": daily,
+            }
+        )
+
+        with patch("services.quote_service.yf.Ticker", return_value=ticker):
+            price = get_stock_price("AAPL")
+
+        self.assertEqual(price, 102.0)
 
 
 if __name__ == "__main__":
