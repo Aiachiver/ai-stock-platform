@@ -57,6 +57,27 @@ def _safe_history(ticker, period, interval):
         return None
 
 
+def get_stock_price(symbol: str):
+    """Fast price-only lookup for paper orders and portfolio valuation."""
+    ticker = yf.Ticker(symbol)
+    try:
+        fast = ticker.fast_info or {}
+        price = _number(fast.get("last_price"))
+        if price is not None and price > 0:
+            return price
+    except Exception as exc:
+        print(f"YAHOO FAST PRICE UNAVAILABLE ({symbol}): {exc}")
+
+    for period, interval in (("1d", "5m"), ("5d", "1d")):
+        frame = _safe_history(ticker, period, interval)
+        if frame is None or frame.empty:
+            continue
+        price = _number(frame["Close"].iloc[-1])
+        if price is not None and price > 0:
+            return price
+    return None
+
+
 def get_stock_quote(symbol: str):
     """Best-effort Yahoo Finance snapshot; values may be delayed."""
     ticker = yf.Ticker(symbol)
