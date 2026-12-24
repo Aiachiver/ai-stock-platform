@@ -6,7 +6,7 @@ from threading import Lock
 
 import requests
 
-from services.quote_service import get_stock_quote
+from services.quote_service import get_stock_price
 
 _CRYPTO_PAIRS = {
     "BTC-USD": "BTCUSDT", "ETH-USD": "ETHUSDT", "SOL-USD": "SOLUSDT",
@@ -36,8 +36,7 @@ def get_price(symbol: str):
             response.raise_for_status()
             price = float(response.json()["price"])
         else:
-            quote = get_stock_quote(key)
-            price = float(quote["price"]) if isinstance(quote, dict) and quote.get("price") is not None else None
+            price = get_stock_price(key)
         if price is None or price <= 0:
             return None
         with _cache_lock:
