@@ -288,8 +288,9 @@ function Dashboard() {
 
   // Portfolio percentage helpers
   const invested = Number(details?.invested || 0);
-  const totalProfit = Number(details?.profit || 0);
-  const totalProfitPercent = invested > 0 ? (totalProfit / invested) * 100 : 0;
+  const unrealizedProfitPercent = invested > 0
+    ? (Number(details?.unrealized_profit || 0) / invested) * 100
+    : 0;
   const accountValue = Number(details?.balance || 0) + Number(details?.current || 0);
 
 
@@ -653,9 +654,9 @@ function Dashboard() {
           </div>
 
           <div style={cardStyle}>
-            <h3>Total P/L %</h3>
-            <h2 style={{ color: getProfitColor(totalProfitPercent) }}>
-              {totalProfitPercent.toFixed(2)}%
+            <h3>Unrealized P/L %</h3>
+            <h2 style={{ color: getProfitColor(unrealizedProfitPercent) }}>
+              {unrealizedProfitPercent.toFixed(2)}%
             </h2>
           </div>
 
