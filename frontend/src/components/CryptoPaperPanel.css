@@ -1,0 +1,33 @@
+.crypto-paper{background:linear-gradient(140deg,#202b2b,#151e1e);border:1px solid #66583f;border-radius:18px;padding:18px;box-shadow:0 18px 50px #0003;margin-bottom:15px;color:#f3eee4}
+.crypto-paper *{box-sizing:border-box}
+.cp-header,.cp-actions,.cp-estimate,.cp-quote{display:flex;gap:10px;justify-content:space-between;align-items:center;flex-wrap:wrap}
+.cp-header h2,.cp-order h3,.cp-bottom h3,.cp-dialog h3{margin:0 0 6px;color:#f3eee4}
+.cp-header p,.cp-order p,.cp-local,.cp-empty,.cp-quote span,.cp-ticket small,.cp-dialog p{color:#baaF9f;font-size:12px;line-height:1.55;margin:5px 0}
+.cp-pill{font-size:11px;font-weight:700;border:1px solid #a48e5f;border-radius:99px;padding:6px 10px;color:#dfc38b}
+.cp-local{margin:10px 0 14px}
+.cp-stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(135px,1fr));gap:9px}
+.cp-stats>div,.cp-ticket,.cp-bottom>section{background:#141f21;border:1px solid #435047;border-radius:12px;padding:14px;min-width:0}
+.cp-stats span,.cp-estimate span{display:block;color:#bbb6a8;font-size:11px;margin-bottom:9px}
+.cp-stats strong{display:block;font-size:clamp(17px,2vw,23px);font-variant-numeric:tabular-nums}
+.cp-order{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.1fr);gap:18px;padding:20px 0}
+.cp-quote{padding:10px 0;border-bottom:1px solid #3c4841}
+.cp-quote strong{font-size:16px}
+.cp-ticket label,.cp-dialog label{display:block;color:#dccfb9;font-size:12px;font-weight:700}
+.cp-ticket input,.cp-dialog input{display:block;width:100%;color:#f3eee4;background:#101918;border:1px solid #625840;border-radius:8px;padding:11px;margin-top:6px;font-size:16px}
+.cp-presets{display:flex;gap:7px;flex-wrap:wrap;margin:10px 0}
+.crypto-paper button,.crypto-prediction-action{font:inherit;font-size:12px;font-weight:700;cursor:pointer;border:1px solid #5b675b;border-radius:8px;padding:9px 12px;background:#263333;color:#f3eee4}
+.crypto-paper button:disabled,.crypto-prediction-action:disabled{cursor:not-allowed;opacity:.4}
+.cp-estimate{margin:12px 0}.cp-estimate span{margin:0}
+.cp-actions button{flex:1;min-width:100px;padding:12px 10px}
+.crypto-paper .cp-buy,.crypto-prediction-action.cp-buy{background:#087f5b;border-color:#087f5b;color:white}
+.crypto-paper .cp-sell,.crypto-prediction-action.cp-sell{background:#aa3e48;border-color:#aa3e48;color:white}
+.cp-positive{color:#83d7a2!important}.cp-negative{color:#ff9995!important}
+.cp-bottom{display:grid;grid-template-columns:minmax(0,1fr);gap:10px}
+.cp-scroll{overflow-x:auto}.cp-history{max-height:280px;overflow:auto}
+.crypto-paper table{width:100%;border-collapse:collapse;text-align:left;font-size:12px;min-width:520px}
+.crypto-paper th{color:#bcb6a6;font-weight:500}.crypto-paper th,.crypto-paper td{padding:10px 8px;border-bottom:1px solid #36433d;white-space:nowrap}.crypto-paper td small{display:block;color:#baaF9f;font-size:10px;margin-top:3px}
+.cp-notice,.cp-error{padding:10px 12px;background:#23382d;border:1px solid #58765e;border-radius:8px;font-size:13px;color:#d4f1df}.cp-error{background:#3c2729;border-color:#915557;color:#ffdbd9}
+.cp-overlay{position:fixed;inset:0;background:#070b0cbd;z-index:10000;display:grid;place-items:center;padding:16px}
+.cp-dialog{max-width:460px;width:100%;max-height:90vh;overflow:auto;background:#202b2b;border:1px solid #a48e5f;padding:22px;border-radius:15px;box-shadow:0 20px 80px #0008}.cp-dialog .cp-actions{margin-top:18px}
+.crypto-prediction-actions{display:grid;grid-template-columns:1fr 1fr;gap:9px;margin-top:12px}.crypto-prediction-actions button{width:100%}
+@media (max-width:660px){.cp-order{grid-template-columns:1fr;gap:12px}.cp-stats{grid-template-columns:repeat(2,minmax(0,1fr))}.crypto-paper{padding:13px}}

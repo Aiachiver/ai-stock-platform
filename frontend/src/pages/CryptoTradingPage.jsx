@@ -1,6 +1,8 @@
-import React, { useEffect, useMemo, useRef, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Chart from "react-apexcharts";
 import API, { API_BASE_URL } from "../services/api";
+import CryptoPaperPanel from "../components/CryptoPaperPanel";
+import { isTradableQuote } from "../services/cryptoPaper";
 
 const ASSETS = [
   { symbol: "BTC-USD", name: "Bitcoin", ticker: "BTC", color: "#c6a96b" },
@@ -12,14 +14,19 @@ const ASSETS = [
 ];
 const usd = (n) => Number.isFinite(Number(n)) ? "$" + Number(n).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : "—";
 
-export default function CryptoTradingPage() {
+export default function CryptoTradingPage({ username }) {
   const [asset, setAsset] = useState(ASSETS[0]);
+  const [paperIdentity, setPaperIdentity] = useState("");
+  const paperUsername = username || paperIdentity;
   const [data, setData] = useState(null);
   const [timeframe, setTimeframe] = useState(1);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [updatedAt, setUpdatedAt] = useState(null);
   const [livePrice, setLivePrice] = useState(null);
+  const [paperQuote, setPaperQuote] = useState(null);
+  const [predictionIntent, setPredictionIntent] = useState(null);
+  const clearPrediction = useCallback(() => setPredictionIntent(null), []);
   const [streamStatus, setStreamStatus] = useState("connecting");
   const previousLivePrice = useRef(null);
   const pendingTick = useRef(null);
@@ -30,6 +37,13 @@ export default function CryptoTradingPage() {
   const lockedTargetsRef = useRef({ key: "", values: [] });
 
   useEffect(() => {
+    if (username) return;
+    let active = true;
+    API.get("/me").then(({ data }) => { if (active && data?.username) setPaperIdentity(data.username); }).catch(() => {});
+    return () => { active = false; };
+  }, [username]);
+
+  useEffect(() => {
     let active = true;
     const load = async (quiet = false) => {
       if (!quiet && active) setLoading(true);
@@ -37,6 +51,12 @@ export default function CryptoTradingPage() {
         const response = await API.get(`/intraday/${asset.symbol}`, { timeout: 15000 });
         if (!active) return;
         setData(response.data);
+        const snapshotAt = Date.parse(response.data?.as_of || response.data?.candles?.at(-1)?.time);
+        const snapshotPrice = Number(response.data?.current_price);
+        if (Number.isFinite(snapshotAt) && Number.isFinite(snapshotPrice) && snapshotPrice > 0) {
+          const candidate = { symbol: asset.symbol, price: snapshotPrice, at: snapshotAt, source: response.data?.data_source || "Market snapshot", live: false };
+          setPaperQuote(old => old?.symbol === asset.symbol && old.at >= candidate.at ? old : candidate);
+        }
         setError("");
         setUpdatedAt(new Date());
       } catch {
@@ -47,6 +67,7 @@ export default function CryptoTradingPage() {
     };
     setData(null);
     setLivePrice(null);
+    setPaperQuote(null);
     previousLivePrice.current = null;
     setLiveDirection("flat");
     load(false);
@@ -66,6 +87,7 @@ export default function CryptoTradingPage() {
       socket = new WebSocket(`${wsBase}/ws/crypto/${asset.symbol}`);
       socket.onopen = () => { retryDelay = 1000; setStreamStatus("connecting"); };
       socket.onmessage = (event) => {
+        if (stopped) return;
         try {
           const tick = JSON.parse(event.data);
           if (tick.status === "connected") { setStreamStatus("live"); return; }
@@ -95,6 +117,10 @@ export default function CryptoTradingPage() {
       setLiveDirection(previousPrice == null ? "flat" : price > previousPrice ? "up" : price < previousPrice ? "down" : "flat");
       previousLivePrice.current = price;
       setLivePrice(price);
+      const exchangeTime = Number(tick.event_time);
+      if (Number.isFinite(exchangeTime) && exchangeTime > 0 && price > 0) {
+        setPaperQuote(old => old?.symbol === asset.symbol && old.at > exchangeTime ? old : { symbol: asset.symbol, price, at: exchangeTime, source: "Binance Spot live trades", live: true });
+      }
       setUpdatedAt(new Date(stamp));
       setData(previous => {
         if (!previous) return previous;
@@ -183,7 +209,7 @@ export default function CryptoTradingPage() {
       });
       lockedTargetsRef.current={key:targetKey,values};
     }
-    const standard=[5,10,15].map((labelMinutes,slot)=>{const expiry=new Date(nextSlot.getTime()+slot*5*60000),horizon=Math.max(0.25,(expiry.getTime()-now.getTime())/60000),base=estimate(lockedTargetsRef.current.values[slot],horizon);return{...base,id:slot,labelMinutes,expiryLabel:expiry.toLocaleTimeString([],{hour:"numeric",minute:"2-digit"})};});
+    const standard=[5,10,15].map((labelMinutes,slot)=>{const expiry=new Date(nextSlot.getTime()+slot*5*60000),horizon=Math.max(0.25,(expiry.getTime()-now.getTime())/60000),base=estimate(lockedTargetsRef.current.values[slot],horizon);return{...base,id:slot,labelMinutes,expiryMs:expiry.getTime(),expiryLabel:expiry.toLocaleTimeString([],{hour:"numeric",minute:"2-digit"})};});
     let custom=null;
     const target=Number(customTargetPrice);
     if(customExpiryTime&&Number.isFinite(target)&&target>0){
@@ -192,7 +218,7 @@ export default function CryptoTradingPage() {
         const expiry=new Date(now);expiry.setHours(hours,minutes,0,0);
         if(expiry<=now)expiry.setDate(expiry.getDate()+1);
         const horizon=(expiry.getTime()-now.getTime())/60000;
-        if(horizon>0)custom={...estimate(target,horizon),id:"custom",labelMinutes:null,expiryLabel:expiry.toLocaleTimeString([],{hour:"numeric",minute:"2-digit"})};
+        if(horizon>0)custom={...estimate(target,horizon),id:"custom",labelMinutes:null,expiryMs:expiry.getTime(),expiryLabel:expiry.toLocaleTimeString([],{hour:"numeric",minute:"2-digit"})};
       }
     }
     return custom?[...standard,custom]:standard;
@@ -203,7 +229,7 @@ export default function CryptoTradingPage() {
     <main className="crypto-terminal" style={{ minHeight: "100vh", background: "radial-gradient(ellipse at 50% -12%, rgba(198,169,107,.14), transparent 42%), #0b1118", color: "#f3eee4", padding: "clamp(12px,2vw,26px)", boxSizing: "border-box" }}>
       <div style={{ maxWidth: 1500, margin: "0 auto" }}>
         <header style={{ display: "flex", justifyContent: "space-between", gap: 14, flexWrap: "wrap", alignItems: "center", marginBottom: 20 }}>
-          <div><div style={{ color: "#c6a96b", fontSize: 11, fontWeight: 900, letterSpacing: ".16em" }}>TRADESIGHT AI / DIGITAL ASSETS</div><h1 style={{ margin: "6px 0", fontSize: 28 }}>Crypto Prediction Markets</h1><p style={{ color: "#b8ad9b", margin: 0 }}>YES / NO price-event forecasts · live market data</p></div>
+          <div><div style={{ color: "#c6a96b", fontSize: 11, fontWeight: 900, letterSpacing: ".16em" }}>TRADESIGHT AI / DIGITAL ASSETS</div><h1 style={{ margin: "6px 0", fontSize: 28 }}>Crypto Prediction Markets</h1><p style={{ color: "#b8ad9b", margin: 0 }}>Market data · paper spot orders · YES / NO price-event forecasts</p></div>
         </header>
 
         <nav style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(130px,1fr))", gap: 9, marginBottom: 16 }}>
@@ -219,8 +245,10 @@ export default function CryptoTradingPage() {
           </div>
         </section>
 
+        {paperUsername ? <CryptoPaperPanel key={paperUsername} username={paperUsername} asset={asset} quote={paperQuote} now={clockNow} predictionIntent={predictionIntent} clearPrediction={clearPrediction} /> : <section className="crypto-paper"><h2>Crypto paper trading</h2><p>Waiting for your signed-in account…</p></section>}
+
         <section style={{background:"linear-gradient(140deg,#202b2b,#151e1e)",border:"1px solid #66583f",borderRadius:18,padding:18,boxShadow:"0 18px 50px rgba(0,0,0,.22)",marginBottom:15}}>
-          <div><div style={{color:"#c6a96b",fontSize:11,fontWeight:900,letterSpacing:".12em"}}>CRYPTO PRICE PREDICTION MARKETS</div><h2 style={{margin:"7px 0"}}>3 upcoming price questions</h2><p style={{color:"#b8ad9b",fontSize:12,margin:0}}>Three rolling 5 / 10 / 15-minute cards, plus your optional custom test.</p></div>
+          <div><div style={{color:"#c6a96b",fontSize:11,fontWeight:900,letterSpacing:".12em"}}>CRYPTO PRICE PREDICTION MARKETS</div><h2 style={{margin:"7px 0"}}>3 upcoming price questions</h2><p style={{color:"#b8ad9b",fontSize:12,margin:0}}>Three rolling 5 / 10 / 15-minute cards, plus your optional custom test. Use virtual funds to practice YES or NO positions.</p></div>
           <div style={{display:"grid",gridTemplateColumns:"repeat(auto-fit,minmax(150px,1fr))",gap:10,marginTop:15,background:"#182322",padding:12,borderRadius:10}}>
             <label style={{color:"#cbd5e1",fontSize:12}}>Custom expiry time<input type="time" value={customExpiryTime} onChange={e=>setCustomExpiryTime(e.target.value)} style={{display:"block",width:"100%",marginTop:6,padding:10,borderRadius:7,border:"1px solid #625840",background:"#101918",color:"#fff",colorScheme:"dark"}} /></label>
             <label style={{color:"#cbd5e1",fontSize:12}}>Your target price<input type="number" min="0" step="any" placeholder="e.g. 61500" value={customTargetPrice} onChange={e=>setCustomTargetPrice(e.target.value)} style={{display:"block",width:"100%",marginTop:6,padding:10,borderRadius:7,border:"1px solid #625840",background:"#101918",color:"#fff"}} /></label>
@@ -231,8 +259,13 @@ export default function CryptoTradingPage() {
             <h3 style={{fontSize:17,lineHeight:1.35,minHeight:68,margin:"5px 0 15px"}}>{asset.name} to be priced at {usd(m.target)} or more at {m.expiryLabel}?</h3>
             <div style={{display:"grid",gridTemplateColumns:"1fr 1fr",gap:9}}><div style={{background:"#e5eee7",borderRadius:9,padding:12,textAlign:"center"}}><div style={{color:"#287653",fontSize:11,fontWeight:800}}>YES</div><strong style={{color:"#287653",fontSize:24}}>{m.yes.toFixed(1)}%</strong></div><div style={{background:"#f5e8e5",borderRadius:9,padding:12,textAlign:"center"}}><div style={{color:"#a84f4b",fontSize:11,fontWeight:800}}>NO</div><strong style={{color:"#a84f4b",fontSize:24}}>{m.no.toFixed(1)}%</strong></div></div>
             <div style={{display:"flex",justifyContent:"space-between",gap:8,color:"#77786e",fontSize:11,marginTop:12}}><span>Current: <b style={{color:"#1e293b"}}>{usd(m.spot)}</b></span><span>Expected: <b style={{color:"#1e293b"}}>{usd(m.expected)}</b></span></div>
+            <div className="crypto-prediction-actions">
+              {["YES","NO"].map(side => <button key={side} className={`crypto-prediction-action ${side === "YES" ? "cp-buy" : "cp-sell"}`}
+                disabled={!paperUsername || !isTradableQuote(paperQuote, asset.symbol, clockNow) || !paperQuote?.source?.startsWith("Binance Spot") || m.expiryMs <= clockNow || m.expiryMs - clockNow > 30 * 60000}
+                onClick={() => setPredictionIntent({symbol:asset.symbol, side, target:m.target, expiry:m.expiryMs})}>Paper {side}</button>)}
+            </div>
           </article>)}</div>:<p style={{color:"#d4b56f",fontSize:12,marginTop:16}}>Waiting for enough one-minute candles to calculate estimates.</p>}
-          <p style={{color:"#d4b56f",fontSize:11,lineHeight:1.5,marginBottom:0,marginTop:14}}>Experimental estimates from recent one-minute price changes; not calibrated market odds or guaranteed outcomes.</p>
+          <p style={{color:"#d4b56f",fontSize:11,lineHeight:1.5,marginBottom:0,marginTop:14}}>Experimental estimates from recent one-minute price changes; not calibrated market odds or guaranteed outcomes. Paper positions require fresh Binance quotes and an expiry within 30 minutes; they use a fixed practice payout, not these percentages.</p>
         </section>
       </div>
     </main>

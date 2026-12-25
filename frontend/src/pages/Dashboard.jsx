@@ -471,7 +471,7 @@ function Dashboard() {
         </div>
       </div>
 
-      {activeView === "crypto" && <CryptoTradingPage />}
+      {activeView === "crypto" && <CryptoTradingPage username={username} />}
       {activeView === "history" && <TradeHistoryPage history={history} />}
       {activeView === "models" && <ModelDetailsPage symbol={symbol} prediction={prediction} performance={performance} advancedIntelligence={advancedIntelligence} insights={insights} backtest={backtest} risk={risk} premiumLoading={premiumLoading} />}
       {activeView === "dashboard" && (<>
