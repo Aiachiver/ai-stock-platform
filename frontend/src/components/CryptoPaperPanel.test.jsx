@@ -15,6 +15,7 @@ describe("crypto paper panel", () => {
     const now = Date.now();
     const quote = {symbol:asset.symbol, price:100000, at:now, live:true, source:"Binance Spot"};
     render(<CryptoPaperPanel username={username} asset={asset} quote={quote} now={now} clearPrediction={()=>{}}/>);
+    fireEvent.click(screen.getByRole("button", {name:"BTC", exact:true}));
     fireEvent.change(screen.getByLabelText("Quantity (BTC)"), {target:{value:"0.01"}});
     fireEvent.click(screen.getByRole("button",{name:"Buy BTC"}));
     fireEvent.click(screen.getByRole("button",{name:"Confirm paper order"}));
@@ -24,6 +25,19 @@ describe("crypto paper panel", () => {
     fireEvent.click(screen.getByRole("button",{name:"Confirm paper order"}));
     await waitFor(() => expect(JSON.parse(localStorage.getItem(walletKey(username)))?.cashCents).toBe(1000000));
     expect(JSON.parse(localStorage.getItem(walletKey(username))).holdings[asset.symbol].units).toBe(0);
+  });
+  it("accepts the simpler USD input and provides portfolio tabs", async () => {
+    const now = Date.now();
+    const quote = {symbol:asset.symbol, price:100000, at:now, live:true, source:"Binance Spot"};
+    render(<CryptoPaperPanel username={username} asset={asset} quote={quote} now={now} clearPrediction={()=>{}}/>);
+    fireEvent.change(screen.getByLabelText("Order amount (USD)"), {target:{value:"250"}});
+    fireEvent.click(screen.getByRole("button",{name:"Buy BTC"}));
+    fireEvent.click(screen.getByRole("button",{name:"Confirm paper order"}));
+    await waitFor(() => expect(JSON.parse(localStorage.getItem(walletKey(username)))?.cashCents).toBe(975000));
+    fireEvent.click(screen.getByRole("button",{name:/History/}));
+    expect(screen.getByText("Filled")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button",{name:/Open predictions/}));
+    expect(screen.getByText("No open predictions")).toBeTruthy();
   });
   it("allows a paper YES position and debits only virtual cash", async () => {
     const now = Date.now();

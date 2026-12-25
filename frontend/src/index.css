@@ -322,26 +322,7 @@ td { color: #514956 !important; }
 .dashboard-shell.theme-light .crypto-terminal [style*="letterSpacing"] {
   color: #86512d !important;
 }
-.dashboard-shell.theme-light .crypto-terminal p,
-.dashboard-shell.theme-light .crypto-terminal span:not(.apexcharts-text),
-.dashboard-shell.theme-light .crypto-terminal label {
-  color: #514956 !important;
-}
-.dashboard-shell.theme-light .crypto-terminal h1,
-.dashboard-shell.theme-light .crypto-terminal h2,
-.dashboard-shell.theme-light .crypto-terminal h3,
-.dashboard-shell.theme-light .crypto-terminal strong {
-  color: #292431 !important;
-}
-.dashboard-shell.theme-light .crypto-terminal button {
-  color: #fff !important;
-}
-.dashboard-shell.theme-light .crypto-terminal input {
-  color: #292431 !important;
-}
-.dashboard-shell.theme-light .crypto-terminal article {
-  color: #292431 !important;
-}
+/* Crypto-specific components inherit the theme variables and own their action colors. */
 .dashboard-shell.theme-light .trade-price-chart {
   background: #fbf8f5;
   border: 1px solid #e8ded9;
