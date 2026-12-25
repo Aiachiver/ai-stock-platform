@@ -9,6 +9,10 @@ function TradePanel({ symbol, refresh, livePrice }) {
   const [notice, setNotice] = useState(null);
   const [priceHistory, setPriceHistory] = useState([]);
   useEffect(() => {
+    setPriceHistory([]);
+  }, [symbol]);
+
+  useEffect(() => {
     const price = Number(livePrice);
     if (!Number.isFinite(price) || price <= 0) return;
     setPriceHistory((current) => [...current, { x: Date.now(), y: price }].slice(-60));

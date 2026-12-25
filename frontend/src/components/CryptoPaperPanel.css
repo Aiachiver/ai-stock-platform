@@ -1,0 +1,90 @@
+/* Paper ticket and portfolio inherit the dashboard's light/dark theme. */
+.crypto-paper {
+  min-width: 0;
+  background: var(--surface, #fffdfa);
+  color: var(--ink, #292431);
+  border: 1px solid var(--line, #e8ded9);
+  border-radius: 16px;
+  padding: 20px;
+  box-shadow: var(--shadow, 0 6px 20px #302b3509);
+  font-variant-numeric: tabular-nums;
+}
+.cp-ticket-card { grid-area: ticket; display: flex; flex-direction: column; gap: 0; }
+.cp-portfolio { grid-area: portfolio; }
+.crypto-paper h2,.crypto-paper h3 { font-size: 19px; margin: 0; line-height: 1.35; font-weight: 800; }
+.cp-header,.cp-asset-line,.cp-field-heading,.cp-portfolio-header { display:flex; align-items:center; justify-content:space-between; gap:12px; }
+.cp-pill { background:var(--surface-plum,#f1e9f0); color:var(--plum-dark,#5c4058); font-size:11px; font-weight:700; padding:5px 9px; border-radius:6px; white-space:nowrap; }
+.cp-wallet { margin:18px 0 15px; padding:15px; border-radius:11px; background:var(--surface-muted,#f8f3f0); border:1px solid var(--line,#e8ded9); }
+.cp-wallet span,.cp-portfolio-metrics span { display:block; color:var(--muted,#625967); font-size:12px; line-height:1.3; font-weight:600; }
+.cp-wallet strong { display:block; font-size:clamp(25px,2vw,29px); font-weight:800; line-height:1.22; letter-spacing:-.035em; margin-top:5px; }
+.cp-asset-line { padding:0 0 14px; border-bottom:1px solid var(--line,#e8ded9); margin-bottom:16px; }
+.cp-asset-line strong { font-size:15px; }
+.cp-price { text-align:right; min-width:0; }
+.cp-price strong { overflow-wrap:anywhere; }
+.cp-muted,.cp-order-summary dt,.cp-local,.cp-trade-hint { color:var(--muted,#625967); font-size:12px; line-height:1.5; }
+.cp-field-heading { margin-bottom:7px; }
+.cp-field-heading label,.cp-dialog label { font-size:12px; font-weight:700; }
+.cp-segment { display:flex; border:1px solid var(--line,#e8ded9); border-radius:8px; padding:2px; background:var(--surface-muted,#f8f3f0); white-space:nowrap; }
+.crypto-paper button,.crypto-prediction-action { font-family:inherit; font-weight:700; cursor:pointer; border:1px solid var(--line,#e8ded9); border-radius:8px; background:var(--surface,#fffdfa); color:var(--ink,#292431); padding:8px 11px; font-size:12px; min-width:0; }
+.crypto-paper button:disabled,.crypto-prediction-action:disabled { cursor:not-allowed; opacity:.50; transform:none; }
+.crypto-paper .cp-segment button { border:0; padding:4px 9px; border-radius:5px; background:transparent; color:var(--muted,#625967); font-size:11px; }
+.crypto-paper .cp-segment button[aria-pressed="true"] { background:var(--surface,#fffdfa); color:var(--ink,#292431); box-shadow:0 1px 4px #0002; }
+.cp-amount-field { display:flex; align-items:center; gap:8px; padding:0 12px; border:1px solid var(--line,#e8ded9); background:var(--surface,#fffdfa); border-radius:10px; overflow:hidden; }
+.cp-amount-field:focus-within { outline:2px solid var(--plum,#76536f); outline-offset:2px; }
+.cp-amount-field > span { color:var(--muted,#625967); font-weight:700; font-size:15px; }
+.crypto-paper .cp-amount-field input { border:0 !important; border-radius:0 !important; padding:10px 0 !important; height:48px; font-size:20px; font-weight:700; background:transparent !important; outline:0 !important; box-shadow:none !important; width:100%; min-width:0; color:var(--ink,#292431) !important; }
+.cp-amount-field input::-webkit-inner-spin-button,.cp-amount-field input::-webkit-outer-spin-button { appearance:none; margin:0; }
+.cp-amount-field input { appearance:textfield; }
+.cp-presets { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:5px; margin:9px 0 13px; }
+.crypto-paper .cp-presets button { padding:7px 3px; font-size:11px; white-space:nowrap; }
+.cp-order-summary { display:flex; flex-direction:column; gap:8px; margin:0 0 15px; padding:12px 0; border-top:1px solid var(--line,#e8ded9); border-bottom:1px solid var(--line,#e8ded9); }
+.cp-order-summary > div { display:flex; justify-content:space-between; gap:8px; align-items:baseline; }
+.cp-order-summary dt { margin:0; }
+.cp-order-summary dd { margin:0; font-weight:700; font-size:13px; text-align:right; word-break:break-word; }
+.cp-order-summary > div:last-child dd { font-size:16px; }
+.cp-actions { display:grid; grid-template-columns:1fr 1fr; gap:8px; }
+.crypto-paper .cp-actions button,.crypto-prediction-action { padding:11px 6px; min-height:40px; font-size:13px; }
+.crypto-paper .cp-buy,.crypto-prediction-action.cp-buy { background:#087f5b; border-color:#087f5b; color:#fff !important; }
+.crypto-paper .cp-sell,.crypto-prediction-action.cp-sell { background:#ad3548; border-color:#ad3548; color:#fff !important; }
+.crypto-paper .cp-buy:not(:disabled):hover,.crypto-prediction-action.cp-buy:not(:disabled):hover { background:#096b4f; }
+.crypto-paper .cp-sell:not(:disabled):hover,.crypto-prediction-action.cp-sell:not(:disabled):hover { background:#8c2939; }
+.cp-trade-hint { min-height:18px; margin:8px 0 0; }
+.cp-local { margin:15px 0 0; padding-top:10px; border-top:1px solid var(--line,#e8ded9); font-size:11px; }
+.cp-portfolio-header { flex-wrap:wrap; margin-bottom:13px; }
+.cp-portfolio-metrics { display:flex; align-items:center; gap:24px; }
+.cp-portfolio-metrics strong { display:block; font-size:15px; line-height:1.3; margin-top:4px; }
+.cp-tabs { display:flex; flex-wrap:wrap; align-items:center; gap:6px; border-bottom:1px solid var(--line,#e8ded9); padding-bottom:8px; }
+.crypto-paper .cp-tabs button { background:transparent; border-color:transparent; color:var(--muted,#625967); padding:8px 12px; white-space:nowrap; }
+.crypto-paper .cp-tabs button[aria-pressed="true"] { border-color:var(--line,#e8ded9); background:var(--surface-plum,#f1e9f0); color:var(--plum-dark,#5c4058); }
+.cp-tabs button span { font-size:11px; font-weight:700; margin-left:4px; }
+.cp-empty { min-height:84px; display:flex; flex-direction:column; justify-content:center; gap:4px; color:var(--muted,#625967); padding:14px 0 0; font-size:12px; }
+.cp-empty strong { font-size:14px; color:var(--ink,#292431); }
+.cp-scroll { overflow-x:auto; }
+.cp-history { max-height:300px; overflow:auto; }
+.crypto-paper table { width:100%; border-collapse:collapse; text-align:left; min-width:570px; font-size:13px; }
+.crypto-paper th { color:var(--muted,#625967); font-weight:600; font-size:11px; text-transform:none; }
+.crypto-paper th,.crypto-paper td { padding:11px 9px; border-bottom:1px solid var(--line,#e8ded9); white-space:nowrap; }
+.crypto-paper tbody tr:last-child td { border-bottom:0; }
+.crypto-paper td small { display:block; font-size:11px; color:var(--muted,#625967); margin-top:3px; }
+.cp-positive,.dashboard-shell.theme-light .crypto-terminal .cp-positive { color:#08744e !important; }
+.cp-negative,.dashboard-shell.theme-light .crypto-terminal .cp-negative { color:#a32b42 !important; }
+.dashboard-shell.theme-dark .crypto-terminal .cp-positive { color:#80d8a6 !important; }
+.dashboard-shell.theme-dark .crypto-terminal .cp-negative { color:#ff9aa6 !important; }
+.cp-notice,.cp-error { background:#e7f4eb; border:1px solid #c4dfcf; border-radius:8px; padding:9px 11px; margin:10px 0 0; color:#185f39 !important; font-size:12px; }
+.cp-error { background:#fbe9e9; border-color:#efc9c9; color:#922b3f !important; }
+.dashboard-shell.theme-dark .crypto-terminal .cp-notice { background:#22392d; border-color:#3e644d; color:#a1e6b7 !important; }
+.dashboard-shell.theme-dark .crypto-terminal .cp-error { background:#3b2630; border-color:#764452; color:#ffb5c0 !important; }
+.cp-overlay { position:fixed; inset:0; background:rgba(24,20,30,.55); backdrop-filter:blur(3px); z-index:10000; display:grid; place-items:center; padding:16px; }
+.cp-dialog { width:min(100%, 440px); max-height:90vh; overflow:auto; padding:22px; box-shadow:0 24px 80px #0003; }
+.cp-dialog .cp-header { margin-bottom:16px; }
+.cp-dialog .cp-order-summary { margin:12px 0; }
+.cp-dialog p { font-size:13px; }
+.cp-dialog .cp-actions { margin-top:17px; }
+.cp-dialog .cp-amount-field { margin-top:7px; }
+.crypto-prediction-actions { display:grid; grid-template-columns:1fr 1fr; gap:8px; margin-top:13px; }
+@media(max-width:500px) {
+  .crypto-paper { padding:15px; border-radius:13px; }
+  .cp-portfolio-metrics { gap:15px; }
+  .cp-tabs { gap:3px; }
+  .crypto-paper .cp-tabs button { padding:7px 8px; font-size:11px; }
+}

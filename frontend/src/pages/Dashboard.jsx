@@ -182,6 +182,24 @@ function Dashboard() {
     setPremiumLoading(false);
   };
 
+  const loadQuickSignal = async (selectedSymbol = symbol) => {
+    const requestId = ++quickSignalRequestSequence.current;
+    setQuickSignalLoading(true);
+    setDashboardForecast(null);
+    try {
+      const response = await API.get(`/predict/${selectedSymbol}`, { timeout: 45000 });
+      if (requestId === quickSignalRequestSequence.current) {
+        setDashboardForecast(response.data || {});
+      }
+    } catch {
+      if (requestId === quickSignalRequestSequence.current) {
+        setDashboardForecast({ error: "Quick forecast temporarily unavailable." });
+      }
+    } finally {
+      if (requestId === quickSignalRequestSequence.current) setQuickSignalLoading(false);
+    }
+  };
+
   // Reload core and research data when the selected symbol changes.
   // eslint-disable-next-line react-hooks/exhaustive-deps
   useEffect(() => {
@@ -199,26 +217,9 @@ function Dashboard() {
   // holdout evaluation and advanced intelligence run only in the Models view.
   useEffect(() => {
     if (activeView !== "dashboard") return;
-    const requestId = ++quickSignalRequestSequence.current;
-    setQuickSignalLoading(true);
-    setDashboardForecast(null);
-
-    API.get(`/predict/${symbol}`, { timeout: 45000 })
-      .then((response) => {
-        if (requestId === quickSignalRequestSequence.current) {
-          setDashboardForecast(response.data || {});
-        }
-      })
-      .catch(() => {
-        if (requestId === quickSignalRequestSequence.current) {
-          setDashboardForecast({ error: "Quick forecast temporarily unavailable." });
-        }
-      })
-      .finally(() => {
-        if (requestId === quickSignalRequestSequence.current) setQuickSignalLoading(false);
-      });
-
+    loadQuickSignal(symbol);
     return () => { quickSignalRequestSequence.current += 1; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [activeView, symbol]);
 
   // Refresh the displayed quote through REST instead of opening a persistent
@@ -281,6 +282,7 @@ function Dashboard() {
   // Refresh dashboard
   const refreshDashboard = () => {
     loadDashboard();
+    if (activeView === "dashboard") loadQuickSignal(symbol);
     if (activeView === "history") loadHistory();
     if (activeView === "models") loadModelDetails(symbol);
   };
@@ -288,9 +290,13 @@ function Dashboard() {
 
   // Portfolio percentage helpers
   const invested = Number(details?.invested || 0);
-  const totalProfit = Number(details?.profit || 0);
-  const totalProfitPercent = invested > 0 ? (totalProfit / invested) * 100 : 0;
-  const accountValue = Number(details?.balance || 0) + Number(details?.current || 0);
+  const valuationComplete = details?.valuation_complete !== false;
+  const unrealizedProfitPercent = valuationComplete && invested > 0
+    ? (Number(details?.unrealized_profit || 0) / invested) * 100
+    : null;
+  const accountValue = valuationComplete
+    ? Number(details?.balance || 0) + Number(details?.current || 0)
+    : null;
 
 
   // Common card style
@@ -465,7 +471,7 @@ function Dashboard() {
         </div>
       </div>
 
-      {activeView === "crypto" && <CryptoTradingPage />}
+      {activeView === "crypto" && <CryptoTradingPage username={username} theme={theme} />}
       {activeView === "history" && <TradeHistoryPage history={history} />}
       {activeView === "models" && <ModelDetailsPage symbol={symbol} prediction={prediction} performance={performance} advancedIntelligence={advancedIntelligence} insights={insights} backtest={backtest} risk={risk} premiumLoading={premiumLoading} />}
       {activeView === "dashboard" && (<>
@@ -548,31 +554,19 @@ function Dashboard() {
 
       {/* QUICK AI DECISION: lightweight forecast; full validation is available in Models */}
       {(() => {
-        const validated = null;
         const fastSignal = String(dashboardForecast?.signal || "").toUpperCase();
-        const finalDecision = validated?.decision;
-        const displayDecision = finalDecision
-          ? (finalDecision.includes("BUY") ? "BUY" : finalDecision.includes("BEARISH") ? "SELL BIAS · AVOID" : "NO TRADE")
-          : fastSignal === "BUY" ? "BUY · EARLY SIGNAL"
-          : fastSignal === "SELL" ? "SELL · EARLY SIGNAL"
+        const displayDecision = fastSignal === "BUY" ? "BUY · MODEL SIGNAL"
+          : fastSignal === "SELL" ? "SELL · MODEL SIGNAL"
           : fastSignal === "HOLD" ? "NO TRADE · WAIT"
           : "WAITING FOR SIGNAL";
         const decisionColor = displayDecision.startsWith("BUY") ? "#4ade80"
           : displayDecision.startsWith("SELL") ? "#f87171" : "#fbbf24";
-        const hasFastForecast = dashboardForecast && !dashboardForecast.error && dashboardForecast.signal !== "NO DATA";
-        const hasAdvancedDecision = Boolean(finalDecision);
-        const confidence = validated?.confidence_pct;
-        const threshold = validated?.threshold_pct ?? 60;
+        const hasFastForecast = Boolean(dashboardForecast && !dashboardForecast.error && ["BUY", "SELL", "HOLD"].includes(fastSignal));
         const move = dashboardForecast?.predicted_return_pct;
-        const explain = hasAdvancedDecision
-          ? finalDecision === "NO TRADE"
-            ? `Confidence is ${confidence ?? "below"}% and the required threshold is ${threshold}%. The model is not confident enough, so waiting is the safer model output.`
-            : finalDecision.includes("BUY")
-              ? `The calibrated UP probability crossed the ${threshold}% threshold. This is a research signal, not a guarantee.`
-              : `The calibrated DOWN probability crossed the ${threshold}% threshold. The model advises avoiding a new long position; this is not an automatic short-sale instruction.`
-          : hasFastForecast
-            ? `The quick model estimates a ${move == null ? "directional" : `${Number(move) > 0 ? "+" : ""}${Number(move).toFixed(3)}%`} move for the next trading session. The calibrated validation check is still running.`
-            : "The forecast is being prepared. No trade signal is issued until model output is available.";
+        const threshold = dashboardForecast?.signal_threshold_pct;
+        const explain = hasFastForecast
+          ? `The ${dashboardForecast.model || "forecast model"} estimates a ${move == null ? "directional" : `${Number(move) > 0 ? "+" : ""}${Number(move).toFixed(3)}%`} move for the next trading session. The signal is issued only when the estimated move exceeds its cross-validated return-error threshold of ${threshold == null ? "—" : `${Number(threshold).toFixed(3)}%`}.`
+          : dashboardForecast?.error || dashboardForecast?.note || "The forecast is being prepared. No trade signal is issued until model output is available.";
         return (
           <section style={{
             background: "linear-gradient(135deg, #202b2b 0%, #14213d 60%, #0b1118 100%)",
@@ -593,12 +587,12 @@ function Dashboard() {
 
             <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(145px, 1fr))", gap: 11, marginTop: 20 }}>
               {[
-                ["Current price", dashboardForecast?.current_price, true],
+                ["Current reference price", dashboardForecast?.current_price, true],
                 ["Estimated next price", dashboardForecast?.predicted_price, true],
                 ["Expected move", move == null ? null : `${Number(move) > 0 ? "+" : ""}${Number(move).toFixed(3)}%`, false],
-                ["Up probability", validated?.up_probability_pct == null ? null : `${validated.up_probability_pct}%`, false],
-                ["Down probability", validated?.down_probability_pct == null ? null : `${validated.down_probability_pct}%`, false],
-                ["Confidence / threshold", confidence == null ? null : `${confidence}% / ${threshold}%`, false]
+                ["CV directional accuracy", dashboardForecast?.validation_directional_accuracy_pct == null ? null : `${Number(dashboardForecast.validation_directional_accuracy_pct).toFixed(2)}%`, false],
+                ["CV balanced accuracy", dashboardForecast?.validation_balanced_directional_accuracy_pct == null ? null : `${Number(dashboardForecast.validation_balanced_directional_accuracy_pct).toFixed(2)}%`, false],
+                ["CV return MAE / signal threshold", dashboardForecast?.validation_mae_return_pct == null || threshold == null ? null : `${Number(dashboardForecast.validation_mae_return_pct).toFixed(3)}% / ${Number(threshold).toFixed(3)}%`, false]
               ].map(([label, value, isPrice]) => (
                 <div key={label} style={{ background: "#0b1224", border: "1px solid #263653", borderRadius: 11, padding: 13 }}>
                   <div style={{ color: "#aaa18f", fontSize: 11 }}>{label}</div>
@@ -616,7 +610,7 @@ function Dashboard() {
 
             <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 10, marginTop: 15 }}>
               <div style={{ color: "#a5b4fc", fontSize: 12 }} aria-live="polite">
-                {quickSignalLoading ? "Preparing stock forecast…" : hasFastForecast ? "Quick forecast ready · Open Models for full historical validation" : "Quick forecast unavailable"}
+                {quickSignalLoading ? "Preparing stock forecast…" : hasFastForecast ? "Forecast and chronological CV metrics ready · No calibrated probability is implied" : "Quick forecast unavailable"}
               </div>
               <button type="button" onClick={() => setActiveView("models")} style={{ background: "#96794a", color: "white", border: 0, borderRadius: 9, padding: "10px 15px", cursor: "pointer", fontWeight: 700 }}>
                 Explore full analysis →
@@ -656,18 +650,18 @@ function Dashboard() {
 
           <div style={cardStyle}>
             <h3>📈 Current Value</h3>
-            <h2>${details.current}</h2>
+            <h2>{valuationComplete ? `$${Number(details.current || 0).toFixed(2)}` : "Unavailable"}</h2>
           </div>
 
           <div style={cardStyle}>
             <h3>🏦 Account Value</h3>
-            <h2>${accountValue.toFixed(2)}</h2>
+            <h2>{accountValue == null ? "Incomplete" : `$${accountValue.toFixed(2)}`}</h2>
           </div>
 
           <div style={cardStyle}>
-            <h3>Total P/L %</h3>
-            <h2 style={{ color: getProfitColor(totalProfitPercent) }}>
-              {totalProfitPercent.toFixed(2)}%
+            <h3>Unrealized P/L %</h3>
+            <h2 style={{ color: unrealizedProfitPercent == null ? "#aaa18f" : getProfitColor(unrealizedProfitPercent) }}>
+              {unrealizedProfitPercent == null ? "—" : `${unrealizedProfitPercent.toFixed(2)}%`}
             </h2>
           </div>
 
@@ -680,18 +674,23 @@ function Dashboard() {
 
           <div style={cardStyle}>
             <h3>Unrealized P/L</h3>
-            <h2 style={{ color: getProfitColor(details.unrealized_profit) }}>
-              ${details.unrealized_profit}
+            <h2 style={{ color: details.unrealized_profit == null ? "#aaa18f" : getProfitColor(details.unrealized_profit) }}>
+              {details.unrealized_profit == null ? "Unavailable" : `$${Number(details.unrealized_profit).toFixed(2)}`}
             </h2>
           </div>
 
           <div style={cardStyle}>
             <h3>Total P/L</h3>
-            <h2 style={{ color: getProfitColor(details.profit) }}>
-              ${details.profit}
+            <h2 style={{ color: details.profit == null ? "#aaa18f" : getProfitColor(details.profit) }}>
+              {details.profit == null ? "Unavailable" : `$${Number(details.profit).toFixed(2)}`}
             </h2>
           </div>
         </div>
+      )}
+      {!valuationComplete && details && (
+        <p role="status" style={{ background: "#332b1d", border: "1px solid #806b3f", color: "#f2dfb7", borderRadius: 10, padding: "12px 15px", margin: "-8px 0 20px", fontSize: 13, lineHeight: 1.5 }}>
+          Market quotes are unavailable for: {(details.unpriced_symbols || []).join(", ") || "one or more holdings"}. Your holdings and invested cost remain visible, but current value and unrealized P/L are temporarily withheld to avoid showing incomplete totals.
+        </p>
       )}
 
 
@@ -791,25 +790,25 @@ function Dashboard() {
 
                   <p>Quantity: <b>{position.quantity}</b></p>
                   <p>Average Price: <b>${position.average_price}</b></p>
-                  <p>Current Price: <b>${position.current_price}</b></p>
-                  <p>Current Value: <b>${position.current_value}</b></p>
+                  <p>Current Price: <b>{position.current_price == null ? "Unavailable" : `$${Number(position.current_price).toFixed(2)}`}</b></p>
+                  <p>Current Value: <b>{position.current_value == null ? "Unavailable" : `$${Number(position.current_value).toFixed(2)}`}</b></p>
 
                   <p
                     style={{
-                      color: getProfitColor(position.profit),
+                      color: position.profit == null ? "#aaa18f" : getProfitColor(position.profit),
                       fontWeight: "bold"
                     }}
                   >
-                    P/L: ${position.profit}
+                    P/L: {position.profit == null ? "Unavailable" : `$${Number(position.profit).toFixed(2)}`}
                   </p>
 
                   <p
                     style={{
-                      color: getProfitColor(profitPercent),
+                      color: position.profit_percent == null ? "#aaa18f" : getProfitColor(profitPercent),
                       fontWeight: "bold"
                     }}
                   >
-                    P/L Percentage: {profitPercent.toFixed(2)}%
+                    P/L Percentage: {position.profit_percent == null ? "Unavailable" : `${profitPercent.toFixed(2)}%`}
                   </p>
                 </div>
               );

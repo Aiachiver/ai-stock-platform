@@ -13,6 +13,7 @@ from ml_model import evaluate_prediction
 from advanced_engine import analyze_stock_v3
 from services.premium_service import get_market_intelligence, get_strategy_backtest, get_portfolio_risk
 from services.trade_service import get_price
+from services.portfolio_service import get_portfolio_snapshot, build_portfolio_summary
 from services.intraday_service import get_intraday_analysis
 from websocket import price_stream
 from auth import create_token, verify_token
@@ -53,9 +54,17 @@ configured_origins = [
 ]
 local_origins = ["http://localhost:3000", "http://127.0.0.1:3000"]
 allowed_origins = list(dict.fromkeys(local_origins + configured_origins))
+# Permit this project's Vercel previews without opening CORS to arbitrary
+# *.vercel.app sites. Keep the production origin explicitly listed in
+# ALLOWED_ORIGINS and allow only the known project/team preview hostname.
+preview_origin_regex = os.getenv(
+    "VERCEL_PREVIEW_ORIGIN_REGEX",
+    r"^https://ai-stock-platform-[a-z0-9-]+-suraj13\.vercel\.app$",
+)
 app.add_middleware(
     CORSMiddleware,
     allow_origins=allowed_origins,
+    allow_origin_regex=preview_origin_regex,
     allow_credentials=False,
     allow_methods=["GET", "POST", "OPTIONS"],
     allow_headers=["Authorization", "Content-Type", "Accept"],
@@ -73,93 +82,6 @@ def get_current_user(username: str, db: Session):
 
 def normalize_symbol(symbol: str):
     return symbol.strip().upper()
-
-def calculate_user_positions(trades):
-    positions = {}
-    realized_profit = 0.0
-    for trade in trades:
-        quantity = trade.quantity or 1
-        symbol = normalize_symbol(trade.symbol)
-        position = positions.setdefault(symbol, {"quantity": 0, "total_cost": 0.0})
-        if trade.type == "BUY":
-            position["quantity"] += quantity
-            position["total_cost"] += trade.price * quantity
-        elif trade.type == "SELL" and position["quantity"] > 0:
-            sell_quantity = min(quantity, position["quantity"])
-            average_price = position["total_cost"] / position["quantity"]
-            realized_profit += (trade.price - average_price) * sell_quantity
-            position["quantity"] -= sell_quantity
-            position["total_cost"] -= average_price * sell_quantity
-    return positions, realized_profit
-
-def get_portfolio_snapshot(trades):
-    positions, realized_profit = calculate_user_positions(trades)
-    invested = current_value = unrealized_profit = 0.0
-    total_holdings = 0
-    for symbol, position in positions.items():
-        quantity = position["quantity"]
-        if quantity <= 0:
-            continue
-        current_price = get_price(symbol)
-        if current_price is None:
-            continue
-        total_cost = position["total_cost"]
-        market_value = current_price * quantity
-        invested += total_cost
-        current_value += market_value
-        total_holdings += quantity
-        unrealized_profit += market_value - total_cost
-    return {"positions": positions,"realized_profit": realized_profit,"invested": invested,"current_value": current_value,"unrealized_profit": unrealized_profit,"total_profit": realized_profit + unrealized_profit,"holdings": total_holdings}
-
-def build_portfolio_summary(user, trades):
-    positions, realized_profit = calculate_user_positions(trades)
-    invested = current_value = unrealized_profit = 0.0
-    total_holdings = 0
-    open_positions = []
-    chart = []
-
-    for symbol, position in positions.items():
-        quantity = position["quantity"]
-        if quantity <= 0:
-            continue
-        current_price = get_price(symbol)
-        if current_price is None:
-            continue
-
-        cost = position["total_cost"]
-        market_value = current_price * quantity
-        profit = market_value - cost
-        invested += cost
-        current_value += market_value
-        unrealized_profit += profit
-        total_holdings += quantity
-
-        open_positions.append({
-            "symbol": symbol, "quantity": quantity,
-            "average_price": round(cost / quantity, 2),
-            "current_price": round(current_price, 2),
-            "current_value": round(market_value, 2),
-            "invested": round(cost, 2), "profit": round(profit, 2),
-            "profit_percent": round(profit / cost * 100, 2) if cost > 0 else 0,
-        })
-        chart.append({
-            "symbol": symbol, "invested": round(cost, 2),
-            "current_value": round(market_value, 2), "profit": round(profit, 2),
-        })
-
-    total_profit = realized_profit + unrealized_profit
-    return {
-        "details": {
-            "balance": round(user.balance, 2), "holdings": total_holdings,
-            "invested": round(invested, 2), "current": round(current_value, 2),
-            "average_price": round(invested / total_holdings, 2) if total_holdings else 0,
-            "realized_profit": round(realized_profit, 2),
-            "unrealized_profit": round(unrealized_profit, 2),
-            "profit": round(total_profit, 2),
-        },
-        "positions": open_positions,
-        "chart": chart,
-    }
 
 @app.get("/")
 def home():
@@ -294,8 +216,8 @@ def portfolio(db: Session = Depends(get_db), username: str = Depends(verify_toke
     if not user:
         return {"error": "User not found"}
     trades = db.query(models.Trade).filter(models.Trade.user_id == user.id).order_by(models.Trade.id).all()
-    snapshot = get_portfolio_snapshot(trades)
-    return {"balance": round(user.balance, 2), "holdings": snapshot["holdings"], "invested": round(snapshot["invested"], 2), "current": round(snapshot["current_value"], 2), "profit": round(snapshot["total_profit"], 2)}
+    snapshot = get_portfolio_snapshot(trades, get_price)
+    return {"balance": round(user.balance, 2), "holdings": snapshot["holdings"], "invested": round(snapshot["invested"], 2), "current": round(snapshot["current_value"], 2) if snapshot["current_value"] is not None else None, "profit": round(snapshot["total_profit"], 2) if snapshot["total_profit"] is not None else None, "valuation_complete": snapshot["valuation_complete"], "unpriced_symbols": snapshot["unpriced_symbols"]}
 
 @app.get("/portfolio/summary")
 def portfolio_summary(db: Session = Depends(get_db), username: str = Depends(verify_token)):
@@ -305,7 +227,7 @@ def portfolio_summary(db: Session = Depends(get_db), username: str = Depends(ver
     trades = db.query(models.Trade).filter(
         models.Trade.user_id == user.id
     ).order_by(models.Trade.id).all()
-    return build_portfolio_summary(user, trades)
+    return build_portfolio_summary(user, trades, get_price)
 
 
 @app.get("/portfolio/details")
@@ -314,10 +236,10 @@ def portfolio_details(db: Session = Depends(get_db), username: str = Depends(ver
     if not user:
         return {"error": "User not found"}
     trades = db.query(models.Trade).filter(models.Trade.user_id == user.id).order_by(models.Trade.id).all()
-    snapshot = get_portfolio_snapshot(trades)
+    snapshot = get_portfolio_snapshot(trades, get_price)
     holdings = snapshot["holdings"]
     invested = snapshot["invested"]
-    return {"balance": round(user.balance, 2), "holdings": holdings, "invested": round(invested, 2), "current": round(snapshot["current_value"], 2), "average_price": round(invested / holdings, 2) if holdings > 0 else 0, "realized_profit": round(snapshot["realized_profit"], 2), "unrealized_profit": round(snapshot["unrealized_profit"], 2), "profit": round(snapshot["total_profit"], 2)}
+    return {"balance": round(user.balance, 2), "holdings": holdings, "invested": round(invested, 2), "current": round(snapshot["current_value"], 2) if snapshot["current_value"] is not None else None, "average_price": round(invested / holdings, 2) if holdings > 0 else 0, "realized_profit": round(snapshot["realized_profit"], 2), "unrealized_profit": round(snapshot["unrealized_profit"], 2) if snapshot["unrealized_profit"] is not None else None, "profit": round(snapshot["total_profit"], 2) if snapshot["total_profit"] is not None else None, "valuation_complete": snapshot["valuation_complete"], "unpriced_symbols": snapshot["unpriced_symbols"]}
 
 @app.get("/portfolio/positions")
 def portfolio_positions(db: Session = Depends(get_db), username: str = Depends(verify_token)):
@@ -325,20 +247,8 @@ def portfolio_positions(db: Session = Depends(get_db), username: str = Depends(v
     if not user:
         return {"error": "User not found"}
     trades = db.query(models.Trade).filter(models.Trade.user_id == user.id).order_by(models.Trade.id).all()
-    positions, _ = calculate_user_positions(trades)
-    result = []
-    for symbol, position in positions.items():
-        quantity = position["quantity"]
-        if quantity <= 0:
-            continue
-        current_price = get_price(symbol)
-        if current_price is None:
-            continue
-        average_price = position["total_cost"] / quantity
-        current_value = current_price * quantity
-        profit = current_value - position["total_cost"]
-        result.append({"symbol": symbol,"quantity": quantity,"average_price": round(average_price, 2),"current_price": round(current_price, 2),"current_value": round(current_value, 2),"invested": round(position["total_cost"], 2),"profit": round(profit, 2),"profit_percent": round((profit / position["total_cost"]) * 100, 2) if position["total_cost"] > 0 else 0})
-    return result
+    summary = build_portfolio_summary(user, trades, get_price)
+    return summary["positions"]
 
 @app.get("/portfolio/chart")
 def portfolio_chart(db: Session = Depends(get_db), username: str = Depends(verify_token)):
@@ -346,19 +256,8 @@ def portfolio_chart(db: Session = Depends(get_db), username: str = Depends(verif
     if not user:
         return {"error": "User not found"}
     trades = db.query(models.Trade).filter(models.Trade.user_id == user.id).order_by(models.Trade.id).all()
-    positions, _ = calculate_user_positions(trades)
-    result = []
-    for symbol, position in positions.items():
-        quantity = position["quantity"]
-        if quantity <= 0:
-            continue
-        current_price = get_price(symbol)
-        if current_price is None:
-            continue
-        current_value = current_price * quantity
-        invested = position["total_cost"]
-        result.append({"symbol": symbol,"invested": round(invested, 2),"current_value": round(current_value, 2),"profit": round(current_value - invested, 2)})
-    return result
+    summary = build_portfolio_summary(user, trades, get_price)
+    return summary["chart"]
 
 @app.get("/insights/{symbol}")
 def market_intelligence(symbol: str):
