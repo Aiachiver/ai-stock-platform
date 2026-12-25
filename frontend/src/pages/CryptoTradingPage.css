@@ -69,3 +69,11 @@
   .ct-assets button { flex-direction:column; gap:1px; padding:8px 5px; }
   .ct-chart-empty { min-height:240px; }
 }
+
+/* Price-event mode is the default. Spot practice remains available separately. */
+.ct-header{flex-wrap:wrap;gap:10px}
+.ct-mode-switch{display:flex;border:1px solid var(--line);background:var(--surface-muted);padding:3px;gap:3px;border-radius:10px}
+.ct-mode-switch button{font-size:12px;font-weight:700;padding:8px 12px;border:1px solid transparent;border-radius:7px;color:var(--muted);background:transparent;cursor:pointer}
+.ct-mode-switch button[aria-pressed=true]{background:var(--surface);color:var(--ink);border-color:var(--line);box-shadow:0 1px 3px #0001}
+.ct-trading-grid.ct-event-mode{grid-template-columns:minmax(0,1fr);grid-template-areas:"chart";margin-bottom:0}
+.ct-event-mode .ct-chart-empty{min-height:280px}

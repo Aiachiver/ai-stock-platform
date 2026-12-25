@@ -2,7 +2,8 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import Chart from "react-apexcharts";
 import API, { API_BASE_URL } from "../services/api";
 import CryptoPaperPanel from "../components/CryptoPaperPanel";
-import { isTradableQuote, PREDICTION_PROVIDERS } from "../services/cryptoPaper";
+import { isTradableQuote } from "../services/cryptoPaper";
+import CryptoEventPanel from "../components/CryptoEventPanel";
 import "./CryptoTradingPage.css";
 
 const ASSETS = [
@@ -20,22 +21,21 @@ export default function CryptoTradingPage({ username, theme = "light" }) {
   const [paperIdentity, setPaperIdentity] = useState("");
   const paperUsername = username || paperIdentity;
   const [data, setData] = useState(null);
+  const [modelSnapshot, setModelSnapshot] = useState(null);
+  const [snapshotQuote, setSnapshotQuote] = useState(null);
+  const [mode, setMode] = useState("events");
   const [timeframe, setTimeframe] = useState(1);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [livePrice, setLivePrice] = useState(null);
   const [paperQuote, setPaperQuote] = useState(null);
-  const [predictionIntent, setPredictionIntent] = useState(null);
-  const clearPrediction = useCallback(() => setPredictionIntent(null), []);
+  const clearPrediction = useCallback(() => {}, []);
   const [streamStatus, setStreamStatus] = useState("connecting");
   const previousLivePrice = useRef(null);
   const lastLiveTickAt = useRef(0);
   const pendingTick = useRef(null);
   const [liveDirection, setLiveDirection] = useState("flat");
   const [clockNow, setClockNow] = useState(() => Date.now());
-  const [customExpiryTime, setCustomExpiryTime] = useState("");
-  const [customTargetPrice, setCustomTargetPrice] = useState("");
-  const lockedTargetsRef = useRef({ key: "", values: [] });
 
   useEffect(() => {
     if (username) return;
@@ -54,10 +54,12 @@ export default function CryptoTradingPage({ username, theme = "light" }) {
         const response = await API.get(`/intraday/${asset.symbol}`, { timeout: 15000 });
         if (!active) return;
         setData(response.data);
+        setModelSnapshot(response.data);
         const snapshotAt = Date.parse(response.data?.as_of || response.data?.candles?.at(-1)?.time);
         const snapshotPrice = Number(response.data?.current_price);
         if (Number.isFinite(snapshotAt) && Number.isFinite(snapshotPrice) && snapshotPrice > 0) {
           const candidate = { symbol: asset.symbol, price: snapshotPrice, at: snapshotAt, source: response.data?.data_source || "Market snapshot", provider: response.data?.data_source, live: false };
+          setSnapshotQuote(candidate);
           setPaperQuote(old => old?.symbol === asset.symbol && old.at >= candidate.at ? old : candidate);
         }
         setError("");
@@ -69,13 +71,15 @@ export default function CryptoTradingPage({ username, theme = "light" }) {
       }
     };
     setData(null);
+    setModelSnapshot(null);
+    setSnapshotQuote(null);
     setLivePrice(null);
     setPaperQuote(null);
     previousLivePrice.current = null;
     lastLiveTickAt.current = 0;
     setLiveDirection("flat");
     load(false);
-    const timer = setInterval(() => load(true), 120000);
+    const timer = setInterval(() => load(true), 60000);
     const fallbackTimer = setInterval(() => { if (Date.now() - lastLiveTickAt.current > 15000) load(true); }, 20000);
     return () => { active = false; clearInterval(timer); clearInterval(fallbackTimer); };
   }, [asset]);
@@ -198,52 +202,22 @@ export default function CryptoTradingPage({ username, theme = "light" }) {
     grid: { show: false }, tooltip: { theme: dark ? "dark" : "light" }
   };
 
-  const binaryMarkets = useMemo(() => {
-    const closes=(data?.candles||[]).map(c=>Number(c.close)).filter(v=>Number.isFinite(v)&&v>0);
-    const spot=Number(livePrice ?? data?.current_price ?? closes.at(-1));
-    if(!Number.isFinite(spot)||spot<=0||closes.length<20)return [];
-    const returns=[];for(let i=Math.max(1,closes.length-61);i<closes.length;i++)returns.push(Math.log(closes[i]/closes[i-1]));
-    if(returns.length<15)return [];
-    const mean=returns.reduce((a,b)=>a+b,0)/returns.length,variance=returns.reduce((a,b)=>a+(b-mean)**2,0)/(returns.length-1);
-    const sigma=Math.sqrt(Math.max(variance,1e-12));
-    const erf=x=>{const sign=x<0?-1:1;x=Math.abs(x);const t=1/(1+0.3275911*x);const y=1-(((((1.061405429*t-1.453152027)*t)+1.421413741)*t-0.284496736)*t+0.254829592)*t*Math.exp(-x*x);return sign*y;};
-    const estimate=(target,horizon)=>{const drift=mean*horizon*0.25,hs=Math.max(sigma*Math.sqrt(horizon),1e-8),expected=spot*Math.exp(drift),z=(Math.log(target/spot)-drift)/hs,yes=Math.max(0,Math.min(1,0.5*(1-erf(z/Math.sqrt(2)))));return{target,yes:yes*100,no:(1-yes)*100,spot,expected,horizon};};
-    const now=new Date(clockNow),nextSlot=new Date(now);nextSlot.setSeconds(0,0);nextSlot.setMinutes(Math.ceil((now.getMinutes()+1)/5)*5);
-    const targetKey=asset.symbol+":"+nextSlot.getTime();
-    if(lockedTargetsRef.current.key!==targetKey){
-      const values=[0,1,2].map(slot=>{
-        const horizon=Math.max(0.25,(nextSlot.getTime()+slot*5*60000-now.getTime())/60000);
-        return Number((spot*Math.exp(mean*horizon*0.25+0.5*sigma*Math.sqrt(horizon))).toFixed(2));
-      });
-      lockedTargetsRef.current={key:targetKey,values};
-    }
-    const standard=[5,10,15].map((labelMinutes,slot)=>{const expiry=new Date(nextSlot.getTime()+slot*5*60000),horizon=Math.max(0.25,(expiry.getTime()-now.getTime())/60000),base=estimate(lockedTargetsRef.current.values[slot],horizon);return{...base,id:slot,labelMinutes,expiryMs:expiry.getTime(),expiryLabel:expiry.toLocaleTimeString([],{hour:"numeric",minute:"2-digit"})};});
-    let custom=null;
-    const target=Number(customTargetPrice);
-    if(customExpiryTime&&Number.isFinite(target)&&target>0){
-      const [hours,minutes]=customExpiryTime.split(":").map(Number);
-      if(Number.isInteger(hours)&&Number.isInteger(minutes)){
-        const expiry=new Date(now);expiry.setHours(hours,minutes,0,0);
-        if(expiry<=now)expiry.setDate(expiry.getDate()+1);
-        const horizon=(expiry.getTime()-now.getTime())/60000;
-        if(horizon>0)custom={...estimate(target,horizon),id:"custom",labelMinutes:null,expiryMs:expiry.getTime(),expiryLabel:expiry.toLocaleTimeString([],{hour:"numeric",minute:"2-digit"})};
-      }
-    }
-    return custom?[...standard,custom]:standard;
-  },[asset.symbol,data,livePrice,clockNow,customExpiryTime,customTargetPrice]);
-
-
+  // For practice predictions, never mix candle history from one provider
+  // with a different exchange's live quote. Use the matching recent snapshot
+  // if the live stream and historical provider differ.
+  const eventQuote = paperQuote?.provider === modelSnapshot?.data_source &&
+    isTradableQuote(paperQuote, asset.symbol, clockNow) ? paperQuote : snapshotQuote;
   const freshPaperQuote = isTradableQuote(paperQuote, asset.symbol, clockNow);
   const statusLabel = freshPaperQuote
     ? paperQuote.live ? "Live · Binance" : "Snapshot · " + (paperQuote.provider || "Market data")
     : streamStatus === "reconnecting" ? "Reconnecting" : "Awaiting recent quote";
-  const canPredict = Boolean(paperUsername && freshPaperQuote && PREDICTION_PROVIDERS.includes(paperQuote?.provider));
 
   return (
     <main className="crypto-terminal">
       <div className="ct-container">
         <header className="ct-header">
-          <div><h1>Crypto trading</h1><p>Market prices, virtual trades and price predictions.</p></div>
+          <div><h1>{mode==="events"?"Crypto predictions":"Crypto spot practice"}</h1><p>{mode==="events"?"Practice price events using virtual INR.":"Practice spot trades using virtual USD."}</p></div>
+          <div className="ct-mode-switch" aria-label="Crypto practice mode"><button aria-pressed={mode==="events"} onClick={()=>setMode("events")}>Price events</button><button aria-pressed={mode==="spot"} onClick={()=>setMode("spot")}>Spot practice</button></div>
         </header>
 
         <nav className="ct-assets" aria-label="Crypto assets">
@@ -252,7 +226,7 @@ export default function CryptoTradingPage({ username, theme = "light" }) {
           </button>)}
         </nav>
 
-        <div className="ct-trading-grid">
+        <div className={mode==="events"?"ct-trading-grid ct-event-mode":"ct-trading-grid"}>
           <section className="ct-card ct-chart" aria-label={asset.name + " market chart"}>
             <div className="ct-chart-header">
               <div><h2>{asset.name} <span>{asset.ticker}/USD</span></h2>
@@ -265,48 +239,20 @@ export default function CryptoTradingPage({ username, theme = "light" }) {
               {paperQuote?.at && <span>Updated {new Date(paperQuote.at).toLocaleTimeString([], {hour:"numeric", minute:"2-digit", second:"2-digit"})}</span>}
             </div>
             {loading && !data ? <div className="ct-chart-empty">Loading market data…</div> : error && !data ? <div className="ct-chart-empty">{error}</div> : candles.length ? <>
-              <Chart key={theme+"-candles"} type="candlestick" height={340} options={chartOptions} series={chartSeries}/>
+              <Chart key={theme+"-candles"} type="candlestick" height={mode==="events"?245:340} options={chartOptions} series={chartSeries}/>
               <div className="ct-volume-label">Volume</div>
-              <Chart key={theme+"-volume"} type="bar" height={88} options={volumeOptions} series={volumeSeries}/>
+              <Chart key={theme+"-volume"} type="bar" height={mode==="events"?58:88} options={volumeOptions} series={volumeSeries}/>
             </> : <div className="ct-chart-empty">No candles received.</div>}
             {error && data && <p className="ct-data-note">Candle refresh unavailable. Showing last received data.</p>}
           </section>
 
-          {paperUsername ? <CryptoPaperPanel key={paperUsername} username={paperUsername} asset={asset} quote={paperQuote} now={clockNow} predictionIntent={predictionIntent} clearPrediction={clearPrediction} />
-          : <section className="crypto-paper cp-ticket-card"><h2>Paper trade</h2><p>Waiting for your signed-in account…</p></section>}
+          {mode==="spot" && (paperUsername ? <CryptoPaperPanel key={paperUsername} username={paperUsername} asset={asset} quote={paperQuote} now={clockNow} predictionIntent={null} clearPrediction={clearPrediction} />
+          : <section className="crypto-paper cp-ticket-card"><h2>Paper trade</h2><p>Waiting for your signed-in account…</p></section>)}
         </div>
 
-        <section className="ct-card ct-predictions">
-          <div className="ct-prediction-header">
-            <div><h2>Price predictions</h2><p>Practice YES / NO positions using your paper wallet.</p></div>
-            <span className="ct-tag">{asset.ticker}/USD</span>
-          </div>
-          {binaryMarkets.length ? <div className="ct-prediction-grid">{binaryMarkets.map(m => <article className="ct-market-card" key={m.id}>
-            <div className="ct-market-meta"><span>{m.id === "custom" ? "Custom" : `${m.labelMinutes} min`}</span><span>Closes {m.expiryLabel}</span></div>
-            <h3>Will {asset.ticker} reach {usd(m.target)} or higher?</h3>
-            <div className="ct-odds-label">Estimated probability</div>
-            <div className="ct-odds">
-              <div className="ct-yes"><span>YES</span><strong className="cp-positive">{m.yes.toFixed(1)}%</strong></div>
-              <div className="ct-no"><span>NO</span><strong className="cp-negative">{m.no.toFixed(1)}%</strong></div>
-            </div>
-            <div className="ct-market-detail"><span>Expected price</span><strong>{usd(m.expected)}</strong></div>
-            <div className="crypto-prediction-actions">
-              {["YES","NO"].map(side => <button key={side} className={`crypto-prediction-action ${side === "YES" ? "cp-buy" : "cp-sell"}`}
-                disabled={!canPredict || m.expiryMs <= clockNow || m.expiryMs - clockNow > 30 * 60000}
-                onClick={() => setPredictionIntent({symbol:asset.symbol, side, target:m.target, expiry:m.expiryMs, provider:paperQuote.provider})}>Paper {side}</button>)}
-            </div>
-            {m.id === "custom" && m.expiryMs - clockNow > 30 * 60000 && <p className="ct-card-hint">Choose an expiry within 30 minutes to trade.</p>}
-          </article>)}</div> : <div className="ct-prediction-empty">Waiting for enough one-minute candles.</div>}
-          <details className="ct-custom">
-            <summary>Custom prediction</summary>
-            <div className="ct-custom-fields">
-              <label>Expiry time<input type="time" value={customExpiryTime} onChange={e=>setCustomExpiryTime(e.target.value)} /></label>
-              <label>Target price (USD)<input type="number" min="0" step="any" placeholder="e.g. 61500" value={customTargetPrice} onChange={e=>setCustomTargetPrice(e.target.value)} /></label>
-              <button onClick={()=>{setCustomExpiryTime("");setCustomTargetPrice("");}}>Clear</button>
-            </div>
-          </details>
-          <p className="ct-data-note">{!canPredict ? "Paper positions need a recent supported provider quote. " : ""}Estimates are experimental, not calibrated odds. Practice payouts are fixed; expiry uses the selected provider’s candle.</p>
-        </section>
+        <div hidden={mode!=="events"}>{paperUsername
+          ? <CryptoEventPanel key={paperUsername} username={paperUsername} asset={asset} snapshot={modelSnapshot} quote={eventQuote} now={clockNow}/>
+          : <section className="ct-card"><h2>Price events</h2><p>Waiting for your signed-in account…</p></section>}</div>
       </div>
     </main>
   );
