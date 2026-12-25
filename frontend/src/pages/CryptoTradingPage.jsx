@@ -2,7 +2,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import Chart from "react-apexcharts";
 import API, { API_BASE_URL } from "../services/api";
 import CryptoPaperPanel from "../components/CryptoPaperPanel";
-import { isTradableQuote } from "../services/cryptoPaper";
+import { isTradableQuote, PREDICTION_PROVIDERS } from "../services/cryptoPaper";
 
 const ASSETS = [
   { symbol: "BTC-USD", name: "Bitcoin", ticker: "BTC", color: "#c6a96b" },
@@ -29,6 +29,7 @@ export default function CryptoTradingPage({ username }) {
   const clearPrediction = useCallback(() => setPredictionIntent(null), []);
   const [streamStatus, setStreamStatus] = useState("connecting");
   const previousLivePrice = useRef(null);
+  const lastLiveTickAt = useRef(0);
   const pendingTick = useRef(null);
   const [liveDirection, setLiveDirection] = useState("flat");
   const [clockNow, setClockNow] = useState(() => Date.now());
@@ -44,8 +45,10 @@ export default function CryptoTradingPage({ username }) {
   }, [username]);
 
   useEffect(() => {
-    let active = true;
+    let active = true, inFlight = false;
     const load = async (quiet = false) => {
+      if (inFlight) return;
+      inFlight = true;
       if (!quiet && active) setLoading(true);
       try {
         const response = await API.get(`/intraday/${asset.symbol}`, { timeout: 15000 });
@@ -54,7 +57,7 @@ export default function CryptoTradingPage({ username }) {
         const snapshotAt = Date.parse(response.data?.as_of || response.data?.candles?.at(-1)?.time);
         const snapshotPrice = Number(response.data?.current_price);
         if (Number.isFinite(snapshotAt) && Number.isFinite(snapshotPrice) && snapshotPrice > 0) {
-          const candidate = { symbol: asset.symbol, price: snapshotPrice, at: snapshotAt, source: response.data?.data_source || "Market snapshot", live: false };
+          const candidate = { symbol: asset.symbol, price: snapshotPrice, at: snapshotAt, source: response.data?.data_source || "Market snapshot", provider: response.data?.data_source, live: false };
           setPaperQuote(old => old?.symbol === asset.symbol && old.at >= candidate.at ? old : candidate);
         }
         setError("");
@@ -62,6 +65,7 @@ export default function CryptoTradingPage({ username }) {
       } catch {
         if (active) setError("Crypto candles are temporarily unavailable. The data provider may be delayed or rate-limited.");
       } finally {
+        inFlight = false;
         if (active && !quiet) setLoading(false);
       }
     };
@@ -69,10 +73,12 @@ export default function CryptoTradingPage({ username }) {
     setLivePrice(null);
     setPaperQuote(null);
     previousLivePrice.current = null;
+    lastLiveTickAt.current = 0;
     setLiveDirection("flat");
     load(false);
     const timer = setInterval(() => load(true), 120000);
-    return () => { active = false; clearInterval(timer); };
+    const fallbackTimer = setInterval(() => { if (Date.now() - lastLiveTickAt.current > 15000) load(true); }, 20000);
+    return () => { active = false; clearInterval(timer); clearInterval(fallbackTimer); };
   }, [asset]);
 
   // Exchange trade ticks update the live quote and the currently forming candle.
@@ -119,7 +125,8 @@ export default function CryptoTradingPage({ username }) {
       setLivePrice(price);
       const exchangeTime = Number(tick.event_time);
       if (Number.isFinite(exchangeTime) && exchangeTime > 0 && price > 0) {
-        setPaperQuote(old => old?.symbol === asset.symbol && old.at > exchangeTime ? old : { symbol: asset.symbol, price, at: exchangeTime, source: "Binance Spot live trades", live: true });
+        lastLiveTickAt.current = Date.now();
+        setPaperQuote(old => old?.symbol === asset.symbol && old.at > exchangeTime ? old : { symbol: asset.symbol, price, at: exchangeTime, source: "Binance Spot live trades", provider: "Binance Spot", live: true });
       }
       setUpdatedAt(new Date(stamp));
       setData(previous => {
@@ -261,11 +268,11 @@ export default function CryptoTradingPage({ username }) {
             <div style={{display:"flex",justifyContent:"space-between",gap:8,color:"#77786e",fontSize:11,marginTop:12}}><span>Current: <b style={{color:"#1e293b"}}>{usd(m.spot)}</b></span><span>Expected: <b style={{color:"#1e293b"}}>{usd(m.expected)}</b></span></div>
             <div className="crypto-prediction-actions">
               {["YES","NO"].map(side => <button key={side} className={`crypto-prediction-action ${side === "YES" ? "cp-buy" : "cp-sell"}`}
-                disabled={!paperUsername || !isTradableQuote(paperQuote, asset.symbol, clockNow) || !paperQuote?.source?.startsWith("Binance Spot") || m.expiryMs <= clockNow || m.expiryMs - clockNow > 30 * 60000}
-                onClick={() => setPredictionIntent({symbol:asset.symbol, side, target:m.target, expiry:m.expiryMs})}>Paper {side}</button>)}
+                disabled={!paperUsername || !isTradableQuote(paperQuote, asset.symbol, clockNow) || !PREDICTION_PROVIDERS.includes(paperQuote?.provider) || m.expiryMs <= clockNow || m.expiryMs - clockNow > 30 * 60000}
+                onClick={() => setPredictionIntent({symbol:asset.symbol, side, target:m.target, expiry:m.expiryMs, provider:paperQuote.provider})}>Paper {side}</button>)}
             </div>
           </article>)}</div>:<p style={{color:"#d4b56f",fontSize:12,marginTop:16}}>Waiting for enough one-minute candles to calculate estimates.</p>}
-          <p style={{color:"#d4b56f",fontSize:11,lineHeight:1.5,marginBottom:0,marginTop:14}}>Experimental estimates from recent one-minute price changes; not calibrated market odds or guaranteed outcomes. Paper positions require fresh Binance quotes and an expiry within 30 minutes; they use a fixed practice payout, not these percentages.</p>
+          <p style={{color:"#d4b56f",fontSize:11,lineHeight:1.5,marginBottom:0,marginTop:14}}>Experimental estimates from recent one-minute price changes; not calibrated market odds or guaranteed outcomes. Paper positions require a recent provider quote and an expiry within 30 minutes. Settlement uses the same locked provider; fixed practice payouts do not use these percentages.</p>
         </section>
       </div>
     </main>

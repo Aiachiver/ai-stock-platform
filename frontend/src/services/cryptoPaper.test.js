@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { COIN_SCALE, newCryptoWallet, parseCoinUnits, spotOrder, predictionOrder, settlePredictions, walletKey, readCryptoWallet } from "./cryptoPaper";
+import { COIN_SCALE, newCryptoWallet, parseCoinUnits, spotOrder, predictionOrder, settlePredictions, walletKey, readCryptoWallet, refundOverduePredictions, isTradableQuote } from "./cryptoPaper";
 
 const now = 1_800_000_000_000;
 const quote = { symbol: "BTC-USD", price: 100000, at: now, live: true, source: "Binance" };
@@ -51,6 +51,16 @@ describe("crypto paper wallet", () => {
     const voided = settlePredictions(w,"BTC-USD",{ ...snapshot(99999), candles: snapshot(99999).candles.slice(1) }, expiry+6000);
     expect(voided.predictions[0].status).toBe("REFUNDED");
     expect(voided.cashCents).toBe(1000000);
+  });
+  it("supports delayed quotes and locks settlement to the selected provider", () => {
+    const delayed = {...quote, live:false, provider:"Yahoo Finance fallback", at:now-240000};
+    expect(isTradableQuote(delayed,"BTC-USD",now)).toBe(true);
+    expect(isTradableQuote(delayed,"BTC-USD",now+61000)).toBe(false);
+    const w = predictionOrder(newCryptoWallet(), {symbol:"BTC-USD",side:"YES",target:100000,expiry,stake:"100",now,provider:"Yahoo Finance fallback"});
+    expect(settlePredictions(w,"BTC-USD",snapshot(100001),expiry+6000)).toBe(w);
+    const settled = settlePredictions(w,"BTC-USD",{...snapshot(100001),data_source:"Yahoo Finance fallback"},expiry+6000);
+    expect(settled.predictions[0].status).toBe("WON");
+    expect(refundOverduePredictions(w,expiry+24*60*60000).cashCents).toBe(1000000);
   });
   it("scopes persisted wallets by account and never resets corrupt storage silently", () => {
     const map = new Map();

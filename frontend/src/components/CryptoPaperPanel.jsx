@@ -2,7 +2,7 @@ import React, { useCallback, useEffect, useState } from "react";
 import API from "../services/api";
 import {
   COIN_SCALE, START_CASH_CENTS, walletKey, readCryptoWallet, parseCoinUnits,
-  isTradableQuote, spotOrder, predictionOrder, settlePredictions,
+  isTradableQuote, spotOrder, predictionOrder, settlePredictions, refundOverduePredictions,
 } from "../services/cryptoPaper";
 import "./CryptoPaperPanel.css";
 
@@ -55,7 +55,7 @@ export default function CryptoPaperPanel({ username, asset, quote, now, predicti
     clearPrediction();
   }, [predictionIntent, clearPrediction]);
 
-  // Re-fetch real Binance candles for every expired simulated position, even if
+  // Re-fetch provider candles for every expired simulated position, even if
   // another asset is selected. Keep unmatched positions pending, never guess.
   useEffect(() => {
     let active = true, running = false;
@@ -63,7 +63,7 @@ export default function CryptoPaperPanel({ username, asset, quote, now, predicti
       if (running) return;
       running = true;
       try {
-        const current = readCryptoWallet(localStorage, key);
+        const current = await commit(w => refundOverduePredictions(w));
         const symbols = [...new Set(current.predictions.filter(p => p.status === "OPEN" && Date.now() >= p.expiry + 5000).map(p => p.symbol))];
         for (const symbol of symbols) {
           if (!active) break;
@@ -106,7 +106,7 @@ export default function CryptoPaperPanel({ username, asset, quote, now, predicti
       await commit(w => confirm.kind === "spot"
         ? spotOrder(w, confirm)
         : predictionOrder(w, { ...confirm, stake }));
-      setNotice(confirm.kind === "spot" ? `${confirm.side} order filled using virtual funds.` : `Paper ${confirm.side} position opened. Settlement checks the Binance candle after expiry.`);
+      setNotice(confirm.kind === "spot" ? `${confirm.side} order filled using virtual funds.` : `Paper ${confirm.side} position opened. Settlement checks the locked provider candle after expiry.`);
       setConfirm(null);
     } catch (error) {
       setNotice(error?.message || "Could not save the paper order. No balance was changed.");
@@ -133,7 +133,7 @@ export default function CryptoPaperPanel({ username, asset, quote, now, predicti
         <div>
           <h3>Spot order · {asset.ticker}/USD</h3>
           <p>Simulated market fill · fractional quantities up to 8 decimals</p>
-          <div className="cp-quote"><strong>{fresh ? priceText(quote.price) : "Waiting for a fresh quote"}</strong><span>{fresh ? `${quote.source} · ${time(quote.at)}` : "Orders are paused while market data is stale."}</span></div>
+          <div className="cp-quote"><strong>{fresh ? priceText(quote.price) : "Waiting for a fresh quote"}</strong><span>{fresh ? `${quote.source}${quote.live ? "" : " (snapshot / may be delayed)"} · ${time(quote.at)}` : "Orders are paused while market data is stale."}</span></div>
           <div className="cp-quote"><span>Your {asset.ticker} balance</span><strong>{qtyText(position.units)}</strong></div>
         </div>
         <div className="cp-ticket">
@@ -174,7 +174,7 @@ export default function CryptoPaperPanel({ username, asset, quote, now, predicti
             <p>{ticker(confirm.symbol)} at or above {priceText(confirm.target)} at {time(confirm.expiry)}?</p>
             <label>Paper stake (USD)<input type="number" min="1" step="0.01" value={stake} onChange={e=>setStake(e.target.value)} /></label>
             <p>Fixed practice payout: correct result returns 2× stake; incorrect returns zero. This is not an exchange contract or market odds.</p>
-            <p>Settlement uses the Binance 1-minute candle ending at expiry. Missing data stays pending; if the candle ages out of the provider window, your stake is refunded.</p>
+            <p>Settlement uses the {confirm.provider || "Binance Spot"} 1-minute candle ending at expiry. Missing data stays pending; your stake is refunded if the candle ages out or the provider remains unavailable for 24 hours.</p>
           </>}
           <div className="cp-actions"><button className="cp-cancel" disabled={busy} onClick={()=>setConfirm(null)}>Cancel</button><button className="cp-buy" disabled={busy || !wallet || (confirm.kind === "prediction" && (confirm.expiry <= now || Number(stake) < 1 || Math.round(Number(stake)*100) > wallet.cashCents))} onClick={submit}>{busy ? "Saving…" : "Confirm paper order"}</button></div>
         </div>
