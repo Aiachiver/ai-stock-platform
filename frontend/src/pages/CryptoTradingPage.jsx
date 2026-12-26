@@ -27,7 +27,7 @@ export default function CryptoTradingPage() {
   const [clockNow, setClockNow] = useState(() => Date.now());
   const [customExpiryTime, setCustomExpiryTime] = useState("");
   const [customTargetPrice, setCustomTargetPrice] = useState("");
-  const lockedTargetsRef = useRef({ key: "", values: [] });
+  const lockedTargetsRef = useRef(new Map());
 
   useEffect(() => {
     let active = true;
@@ -36,7 +36,7 @@ export default function CryptoTradingPage() {
       try {
         const response = await API.get(`/intraday/${asset.symbol}`, { timeout: 15000 });
         if (!active) return;
-        setData(response.data);
+        setData({ ...response.data, marketSymbol: asset.symbol });
         setError("");
         setUpdatedAt(new Date());
       } catch {
@@ -165,6 +165,7 @@ export default function CryptoTradingPage() {
   };
 
   const binaryMarkets = useMemo(() => {
+    if (data?.marketSymbol !== asset.symbol) return [];
     const closes=(data?.candles||[]).map(c=>Number(c.close)).filter(v=>Number.isFinite(v)&&v>0);
     const spot=Number(livePrice ?? data?.current_price ?? closes.at(-1));
     if(!Number.isFinite(spot)||spot<=0||closes.length<20)return [];
@@ -175,15 +176,17 @@ export default function CryptoTradingPage() {
     const erf=x=>{const sign=x<0?-1:1;x=Math.abs(x);const t=1/(1+0.3275911*x);const y=1-(((((1.061405429*t-1.453152027)*t)+1.421413741)*t-0.284496736)*t+0.254829592)*t*Math.exp(-x*x);return sign*y;};
     const estimate=(target,horizon)=>{const drift=mean*horizon*0.25,hs=Math.max(sigma*Math.sqrt(horizon),1e-8),expected=spot*Math.exp(drift),z=(Math.log(target/spot)-drift)/hs,yes=Math.max(0,Math.min(1,0.5*(1-erf(z/Math.sqrt(2)))));return{target,yes:yes*100,no:(1-yes)*100,spot,expected,horizon};};
     const now=new Date(clockNow),nextSlot=new Date(now);nextSlot.setSeconds(0,0);nextSlot.setMinutes(Math.ceil((now.getMinutes()+1)/5)*5);
-    const targetKey=asset.symbol+":"+nextSlot.getTime();
-    if(lockedTargetsRef.current.key!==targetKey){
-      const values=[0,1,2].map(slot=>{
-        const horizon=Math.max(0.25,(nextSlot.getTime()+slot*5*60000-now.getTime())/60000);
-        return Number((spot*Math.exp(mean*horizon*0.25+0.5*sigma*Math.sqrt(horizon))).toFixed(2));
-      });
-      lockedTargetsRef.current={key:targetKey,values};
+    const targets=lockedTargetsRef.current;
+    for(const key of targets.keys()){
+      if(Number(key.split(":").at(-1))<=clockNow)targets.delete(key);
     }
-    const standard=[5,10,15].map((labelMinutes,slot)=>{const expiry=new Date(nextSlot.getTime()+slot*5*60000),horizon=Math.max(0.25,(expiry.getTime()-now.getTime())/60000),base=estimate(lockedTargetsRef.current.values[slot],horizon);return{...base,id:slot,labelMinutes,expiryLabel:expiry.toLocaleTimeString([],{hour:"numeric",minute:"2-digit"})};});
+    const standard=[5,10,15].map((labelMinutes,slot)=>{
+      const expiry=new Date(nextSlot.getTime()+slot*5*60000);
+      const horizon=Math.max(0.25,(expiry.getTime()-clockNow)/60000);
+      const key=asset.symbol+":"+expiry.getTime();
+      if(!targets.has(key))targets.set(key,Number((spot*Math.exp(mean*horizon*0.25+0.5*sigma*Math.sqrt(horizon))).toFixed(2)));
+      return{...estimate(targets.get(key),horizon),id:key,labelMinutes,expiryLabel:expiry.toLocaleTimeString([],{hour:"numeric",minute:"2-digit"})};
+    });
     let custom=null;
     const target=Number(customTargetPrice);
     if(customExpiryTime&&Number.isFinite(target)&&target>0){
@@ -196,7 +199,7 @@ export default function CryptoTradingPage() {
       }
     }
     return custom?[...standard,custom]:standard;
-  },[data,livePrice,clockNow,customExpiryTime,customTargetPrice]);
+  },[data,livePrice,clockNow,customExpiryTime,customTargetPrice,asset.symbol]);
 
 
   return (
