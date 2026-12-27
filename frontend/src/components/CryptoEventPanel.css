@@ -42,3 +42,29 @@
 .ce-dialog .cp-order-summary{margin-top:13px}.ce-dialog .cp-actions{margin-top:15px}
 @media(max-width:1000px){.ce-event-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:650px){.ce-event-grid{grid-template-columns:minmax(0,1fr)}.ce-wallet{text-align:left;min-width:0}.ce-event h3{min-height:0}.ce-heading{align-items:flex-start}.ce-metrics{gap:14px}}
+
+.ce-section-title{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;flex-wrap:wrap;margin:0 0 12px}
+.ce-section-title h3{margin:0;color:var(--ink);font-size:17px;line-height:1.3}
+.ce-section-title p{font-size:12px;color:var(--muted);margin:4px 0 0}
+.ce-section-title small{font-size:11px;color:var(--muted)}
+.ce-direction{margin-top:4px}
+.ce-horizon-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:9px}
+.crypto-terminal .ce-horizon{padding:12px!important;border:1px solid var(--line)!important;border-radius:10px!important;box-shadow:none!important;background:var(--surface-muted)!important;min-width:0}
+.ce-horizon-title{display:flex;align-items:center;justify-content:space-between;gap:6px;font-size:13px;color:var(--ink)}
+.ce-horizon-title span{font-size:11px;color:var(--muted)}
+.ce-data-note{font-size:11px!important;line-height:1.5;margin:8px 0;color:var(--muted)!important}
+.ce-custom{padding:16px;margin:18px 0 22px;border:1px solid var(--plum);border-radius:12px;background:var(--surface-muted);scroll-margin-top:16px}
+.ce-custom-form{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr) auto;gap:10px;align-items:end}
+.ce-custom-form label{font-size:12px;color:var(--ink);font-weight:700;min-width:0}
+.crypto-terminal .ce-custom-form input{display:block;box-sizing:border-box;width:100%;min-width:0;min-height:44px;border:1px solid var(--line);border-radius:8px;background:var(--surface);color:var(--ink);margin-top:6px;padding:9px 11px;font-size:15px}
+.crypto-terminal .ce-predict-button{background:#087f5b;color:white!important;border:0;cursor:pointer;border-radius:8px;min-height:44px;font-size:13px;font-weight:700;padding:10px 18px}
+.ce-custom-tools{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px;margin-top:10px}
+.ce-custom-tools .ce-presets{display:flex;margin:0}
+.ce-custom-tools .ce-presets button{padding:6px 10px}
+.crypto-terminal .ce-use-price{color:var(--plum-dark)!important;background:var(--surface);border:1px solid var(--line);border-radius:7px;padding:6px 10px;font-size:12px;cursor:pointer}
+.ce-custom-result{margin-top:14px}
+.ce-custom-result .ce-event{max-width:530px}
+.ce-expected{display:flex;justify-content:space-between;gap:5px;font-size:12px;margin-bottom:7px;color:var(--muted)}
+.ce-expected strong{color:var(--ink)}
+@media(max-width:650px){.ce-horizon-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.ce-custom{padding:12px}.ce-custom-form{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}.ce-custom-form button{grid-column:1/-1}.ce-horizon-title{flex-wrap:wrap}.ce-horizon{padding:9px!important}}
+@media(max-width:360px){.ce-custom-form,.ce-horizon-grid{grid-template-columns:minmax(0,1fr)}}

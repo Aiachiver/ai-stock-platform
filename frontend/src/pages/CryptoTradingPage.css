@@ -77,3 +77,5 @@
 .ct-mode-switch button[aria-pressed=true]{background:var(--surface);color:var(--ink);border-color:var(--line);box-shadow:0 1px 3px #0001}
 .ct-trading-grid.ct-event-mode{grid-template-columns:minmax(0,1fr);grid-template-areas:"chart";margin-bottom:0}
 .ct-event-mode .ct-chart-empty{min-height:280px}
+
+.crypto-terminal .ct-custom-jump{font-size:13px;font-weight:700;color:var(--plum-dark);background:var(--surface-plum);border:1px solid var(--plum);border-radius:9px;padding:10px 15px;margin-bottom:14px;cursor:pointer}

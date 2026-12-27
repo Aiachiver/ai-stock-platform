@@ -1,6 +1,6 @@
 import React from "react";
 import {afterEach,beforeEach,describe,it,expect,vi} from "vitest";
-import {cleanup,fireEvent,render,screen,waitFor} from "@testing-library/react";
+import {cleanup,fireEvent,render,screen,waitFor,within} from "@testing-library/react";
 import CryptoEventPanel from "./CryptoEventPanel";
 import {eventWalletKey} from "../services/cryptoEvents";
 vi.mock("../services/api",()=>({default:{get:vi.fn()}}));
@@ -21,5 +21,30 @@ describe("price-event interface",()=>{
   await waitFor(()=>expect(JSON.parse(localStorage.getItem(eventWalletKey("test")))?.cashPaise).toBe(999900));
   expect(screen.getByText("Practice position placed. Check Open positions for its result.")).toBeTruthy();
   expect(screen.getByRole("button",{name:/Open positions 1/})).toBeTruthy();
+ });
+ it("shows directional scores and an always-visible custom prediction without waiting for the wallet",()=>{
+  const now=Date.now(),minute=60000,base=Math.floor(now/minute)*minute;
+  const asset={symbol:"BTC-USD",name:"Bitcoin",ticker:"BTC"},provider="Binance Spot";
+  const quote={symbol:asset.symbol,provider,price:50000,at:now,live:true};
+  const snapshot={symbol:asset.symbol,data_source:provider,as_of:new Date(now).toISOString(),horizons:[{minutes:5,up_probability_pct:65,down_probability_pct:35}],candles:Array.from({length:80},(_,i)=>({time:new Date(base-(80-i)*minute).toISOString(),close:50000+Math.sin(i)*10}))};
+  const {rerender}=render(<CryptoEventPanel asset={asset} snapshot={snapshot} quote={quote} now={now}/>);
+  expect(screen.getByText("UP 65%")).toBeTruthy();
+  fireEvent.change(screen.getByLabelText("Target price (USD)"),{target:{value:"50123.45"}});
+  fireEvent.click(screen.getByRole("button",{name:"10 min"}));
+  fireEvent.click(screen.getByRole("button",{name:"Get prediction"}));
+  const result=screen.getByLabelText("Custom prediction result");
+  expect(within(result).getByText("$50,123.45")).toBeTruthy();
+  expect(within(result).getByRole("button",{name:/YES ·/}).disabled).toBe(true);
+  fireEvent.change(screen.getByLabelText("Target price (USD)"),{target:{value:"50200"}});
+  rerender(<CryptoEventPanel username="test" asset={asset} snapshot={snapshot} quote={{...quote,price:50005,at:now+1000}} now={now+1000}/>);
+  expect(within(screen.getByLabelText("Custom prediction result")).getByText("$50,123.45")).toBeTruthy();
+ });
+ it("shows a pending custom target if market data is unavailable",()=>{
+  const now=Date.now();
+  render(<CryptoEventPanel username="test" asset={{symbol:"BTC-USD",name:"Bitcoin",ticker:"BTC"}} now={now}/>);
+  fireEvent.change(screen.getByLabelText("Target price (USD)"),{target:{value:"50000"}});
+  fireEvent.click(screen.getByRole("button",{name:"Get prediction"}));
+  expect(screen.getByText(/Waiting for recent matching market data to calculate/)).toBeTruthy();
+  expect(screen.getByText(/Target \$50,000.00/)).toBeTruthy();
  });
 });

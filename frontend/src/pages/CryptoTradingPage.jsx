@@ -31,6 +31,7 @@ export default function CryptoTradingPage({ username, theme = "light" }) {
   const [paperQuote, setPaperQuote] = useState(null);
   const clearPrediction = useCallback(() => {}, []);
   const [streamStatus, setStreamStatus] = useState("connecting");
+  const refreshMarket = useRef(null);
   const previousLivePrice = useRef(null);
   const lastLiveTickAt = useRef(0);
   const pendingTick = useRef(null);
@@ -70,6 +71,7 @@ export default function CryptoTradingPage({ username, theme = "light" }) {
         if (active && !quiet) setLoading(false);
       }
     };
+    refreshMarket.current=()=>load(false);
     setData(null);
     setModelSnapshot(null);
     setSnapshotQuote(null);
@@ -79,9 +81,9 @@ export default function CryptoTradingPage({ username, theme = "light" }) {
     lastLiveTickAt.current = 0;
     setLiveDirection("flat");
     load(false);
-    const timer = setInterval(() => load(true), 60000);
+    const timer = setInterval(() => load(true), 30000);
     const fallbackTimer = setInterval(() => { if (Date.now() - lastLiveTickAt.current > 15000) load(true); }, 20000);
-    return () => { active = false; clearInterval(timer); clearInterval(fallbackTimer); };
+    return () => { active = false; refreshMarket.current=null; clearInterval(timer); clearInterval(fallbackTimer); };
   }, [asset]);
 
   // Exchange trade ticks update the live quote and the currently forming candle.
@@ -217,7 +219,7 @@ export default function CryptoTradingPage({ username, theme = "light" }) {
       <div className="ct-container">
         <header className="ct-header">
           <div><h1>{mode==="events"?"Crypto predictions":"Crypto spot practice"}</h1><p>{mode==="events"?"Practice price events using virtual INR.":"Practice spot trades using virtual USD."}</p></div>
-          <div className="ct-mode-switch" aria-label="Crypto practice mode"><button aria-pressed={mode==="events"} onClick={()=>setMode("events")}>Price events</button><button aria-pressed={mode==="spot"} onClick={()=>setMode("spot")}>Spot practice</button></div>
+          <div className="ct-mode-switch" aria-label="Crypto practice mode"><button aria-pressed={mode==="events"} onClick={()=>setMode("events")}>Predictions</button><button aria-pressed={mode==="spot"} onClick={()=>setMode("spot")}>Spot practice</button></div>
         </header>
 
         <nav className="ct-assets" aria-label="Crypto assets">
@@ -225,6 +227,7 @@ export default function CryptoTradingPage({ username, theme = "light" }) {
             <strong>{item.ticker}</strong><span>{item.name}</span>
           </button>)}
         </nav>
+        {mode==="events"&&<button className="ct-custom-jump" onClick={()=>document.getElementById("custom-crypto-prediction")?.scrollIntoView({behavior:"smooth",block:"start"})}>Custom price prediction ↓</button>}
 
         <div className={mode==="events"?"ct-trading-grid ct-event-mode":"ct-trading-grid"}>
           <section className="ct-card ct-chart" aria-label={asset.name + " market chart"}>
@@ -250,9 +253,7 @@ export default function CryptoTradingPage({ username, theme = "light" }) {
           : <section className="crypto-paper cp-ticket-card"><h2>Paper trade</h2><p>Waiting for your signed-in account…</p></section>)}
         </div>
 
-        <div hidden={mode!=="events"}>{paperUsername
-          ? <CryptoEventPanel key={paperUsername} username={paperUsername} asset={asset} snapshot={modelSnapshot} quote={eventQuote} now={clockNow}/>
-          : <section className="ct-card"><h2>Price events</h2><p>Waiting for your signed-in account…</p></section>}</div>
+        <div hidden={mode!=="events"}><CryptoEventPanel username={paperUsername} asset={asset} snapshot={modelSnapshot} quote={eventQuote} now={clockNow} loading={loading} onRefresh={()=>refreshMarket.current?.()}/></div>
       </div>
     </main>
   );

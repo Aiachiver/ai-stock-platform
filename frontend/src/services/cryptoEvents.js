@@ -73,9 +73,12 @@ function cleanCandles(snapshot) {
 
 function modelInput(snapshot, quote, symbol, now) {
   if (!knownSymbol(symbol) || !knownProvider(quote?.provider) || snapshot?.data_source !== quote.provider ||
-      snapshot?.symbol !== symbol || snapshot.is_live || !isTradableQuote(quote,symbol,now) || !Array.isArray(snapshot.candles)) return null;
-  const candles = cleanCandles(snapshot).filter(c => c.at + MINUTE <= now);
-  if (candles.length < 21 || now - (candles.at(-1).at + MINUTE) > 6*MINUTE) return null;
+      snapshot?.symbol !== symbol || snapshot.is_live || !Array.isArray(snapshot.candles) ||
+      quote.symbol!==symbol || !positive(quote.price) || !positive(quote.at) || quote.at>now+5000 || now-quote.at>15*MINUTE) return null;
+  const candles = cleanCandles(snapshot).filter(c => c.at + MINUTE <= Math.min(now,quote.at+MINUTE));
+  const candleAge=candles.length?now-(candles.at(-1).at+MINUTE):Infinity;
+  if (candles.length < 21 || candleAge > 15*MINUTE) return null;
+  const indicative=!isTradableQuote(quote,symbol,now) || candleAge>6*MINUTE;
   const returns=[];
   for (let i=Math.max(1,candles.length-60);i<candles.length;i++) {
     if (candles[i].at-candles[i-1].at === MINUTE) returns.push(Math.log(candles[i].close/candles[i-1].close));
@@ -83,7 +86,7 @@ function modelInput(snapshot, quote, symbol, now) {
   if (returns.length < 20) return null;
   const mean=returns.reduce((a,b)=>a+b,0)/returns.length;
   const variance=returns.reduce((a,b)=>a+(b-mean)**2,0)/(returns.length-1);
-  return {candles,mean,sigma:Math.sqrt(Math.max(variance,1e-12)),samples:returns.length};
+  return {candles,mean,sigma:Math.sqrt(Math.max(variance,1e-12)),samples:returns.length,indicative};
 }
 
 function normalCdf(x) {
@@ -113,9 +116,9 @@ export function buildPriceEvents(snapshot, quote, symbol, now = Date.now(), cust
   const add=(expiry,rawTarget,kind)=>{
     const target=eventTargetPrice(rawTarget);
     if (!positive(target) || expiry<=now || expiry-now>30*MINUTE || !Number.isSafeInteger(expiry) || expiry%MINUTE!==0) return;
-    const forecast=estimate(model,quote,target,expiry,now);
+    const forecast=estimate(model,quote,target,expiry,model.indicative?Math.min(quote.at,now):now);
     cards.push({id:kind+":"+symbol+":"+quote.provider+":"+expiry+":"+target,kind,symbol,provider:quote.provider,
-      expiry,target,spot:quote.price,quote,...forecast});
+      expiry,target,spot:quote.price,quote,indicative:model.indicative,...forecast});
   };
   for (let slot=0;slot<3;slot++) {
     const expiry=firstExpiry+slot*FIVE_MINUTES;
@@ -127,7 +130,7 @@ export function buildPriceEvents(snapshot, quote, symbol, now = Date.now(), cust
 }
 
 export function placeEvent(wallet, { market, side, stake, now = Date.now(), openedAt = now, currentQuote = market?.quote }) {
-  if (!market || !knownSymbol(market.symbol) || !knownProvider(market.provider) ||
+  if (!market || market.indicative || !knownSymbol(market.symbol) || !knownProvider(market.provider) ||
       !["YES","NO"].includes(side) || !positive(market.target) ||
       !Number.isSafeInteger(market.expiry) || market.expiry%MINUTE!==0 ||
       market.expiry-now<=CLOSE_BUFFER_MS || market.expiry-now>30*MINUTE)

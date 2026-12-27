@@ -19,6 +19,15 @@ describe("virtual INR price events",()=>{
     expect(buildPriceEvents(snapshot,{...quote,provider:"Yahoo Finance fallback"},symbol,now)).toEqual([]);
     expect(buildPriceEvents({...snapshot,candles:[]},quote,symbol,now)).toEqual([]);
   });
+  it("returns a clearly indicative custom estimate for recently delayed data, never an order",()=>{
+    const delayedNow=now+8*minute, custom={target:50123.45,expiry:delayedNow+5*minute};
+    const result=buildPriceEvents(snapshot,quote,symbol,delayedNow,custom).find(m=>m.kind==="custom");
+    expect(result.target).toBe(custom.target);
+    expect(result.indicative).toBe(true);
+    expect(result.yesBps+result.noBps).toBe(10000);
+    expect(()=>placeEvent(newEventWallet(),{market:result,side:"YES",stake:"1",now:delayedNow})).toThrow();
+    expect(buildPriceEvents(snapshot,quote,symbol,now+16*minute,custom)).toEqual([]);
+  });
   it("allows ₹1 and locks an illustrative 1.42x/3.33x return, without using the USD wallet",()=>{
     const w=newEventWallet(), m=sample();
     expect(parseStakePaise("1")).toBe(100);
