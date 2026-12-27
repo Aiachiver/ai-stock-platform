@@ -1,7 +1,8 @@
 import React, { useState } from "react";
 import API from "../services/api";
+import { setAuthToken } from "../services/authSession";
 
-function Login({ setLoggedIn }) {
+function Login() {
   const [user, setUser] = useState("");
   const [pass, setPass] = useState("");
   const [loading, setLoading] = useState(false);
@@ -31,8 +32,7 @@ function Login({ setLoggedIn }) {
           alert(res.data.message || "Registration failed");
         }
       } else if (res.data.status === "success" && res.data.token) {
-        localStorage.setItem("token", res.data.token);
-        setLoggedIn(true);
+        setAuthToken(res.data.token);
       } else {
         alert("Invalid username or password");
       }

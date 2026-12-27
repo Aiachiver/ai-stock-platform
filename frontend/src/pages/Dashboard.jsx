@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from "react";
 import API from "../services/api";
+import { clearAuthToken } from "../services/authSession";
 
 import StockChart from "../components/StockChart";
 import TradePanel from "../components/TradePanel";
@@ -274,8 +275,7 @@ function Dashboard() {
     const confirmLogout = window.confirm("Are you sure you want to logout?");
     if (!confirmLogout) return;
 
-    localStorage.removeItem("token");
-    window.location.reload();
+    clearAuthToken();
   };
 
 

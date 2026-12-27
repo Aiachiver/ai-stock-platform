@@ -1,4 +1,5 @@
 import axios from "axios";
+import { getAuthToken, getAuthRevision, clearAuthToken } from "./authSession";
 
 // Vite exposes REACT_APP_* for backward compatibility and VITE_* for new deployments.
 // Preview origins are protected and are not necessarily allowed by the Render CORS policy.
@@ -27,10 +28,11 @@ const API = axios.create({
 });
 
 API.interceptors.request.use((config) => {
-  const token = localStorage.getItem("token");
+  const token = getAuthToken();
   if (token) {
     config.headers = config.headers || {};
     config.headers.Authorization = `Bearer ${token}`;
+    config.tradeSightAuthRevision = getAuthRevision();
   }
   return config;
 });
@@ -38,11 +40,8 @@ API.interceptors.request.use((config) => {
 API.interceptors.response.use(
   (response) => response,
   (error) => {
-    if (error.response?.status === 401 && localStorage.getItem("token")) {
-      localStorage.removeItem("token");
-      if (typeof window !== "undefined" && window.location) {
-        window.location.assign("/login");
-      }
+    if (error.response?.status === 401 && error.config?.tradeSightAuthRevision !== undefined) {
+      clearAuthToken(error.config.tradeSightAuthRevision);
     }
     return Promise.reject(error);
   }
